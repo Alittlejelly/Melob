@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -260,6 +261,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val LIBRARY_ALBUMS_TAB_INDEX = 0
 private const val LIBRARY_ARTISTS_TAB_INDEX = 1
@@ -280,7 +283,8 @@ fun MeloxApp(
 ) {
     val uiState by appState
     val loadedCustomBackground by viewModel.customBackground.collectAsStateWithLifecycle()
-    val compactPlayback by viewModel.compactPlaybackState.collectAsStateWithLifecycle()
+    val compactPlaybackState = viewModel.compactPlaybackState.collectAsStateWithLifecycle()
+    val compactPlayback by compactPlaybackState
     val currentTrackId by viewModel.currentTrackId.collectAsStateWithLifecycle()
     val hasCurrentItem by viewModel.hasCurrentItem.collectAsStateWithLifecycle()
     val musicPresentation by viewModel.musicPresentation.collectAsStateWithLifecycle()
@@ -813,7 +817,7 @@ fun MeloxApp(
                     compactPlayback.currentItem == null)
         ) playerBackgroundDark else isDark
         PlaybackArtworkPrefetchEffect(
-            viewModel = viewModel,
+            playback = compactPlaybackState,
             includeBlurredArtwork = !immersiveArtwork &&
                 settings.playbackBackgroundStyle == PlaybackBackgroundStyle.BLURRED_ARTWORK,
         )
@@ -1509,7 +1513,6 @@ fun MeloxApp(
                         }
                     }
 
-
                     // 音乐库改为 B 站收藏：收藏夹 / 收藏合集两栏。
                     // 打开收藏夹/合集时就地展开，顶栏标题随之变成对应名称，
 // 大标题↔小标题的切换和渐进模糊都靠同一个 scrollBehavior 驱动。
@@ -1950,11 +1953,14 @@ fun MeloxApp(
                 blurEnabled = settings.blurEnabled,
             ),
         ) {
+            val rootContainerColor = rootPageContainerColor()
+            val opaqueRoot = rootContainerColor.isUnspecified
             FixedPageBackgroundHost(
                 modifier = Modifier.fillMaxSize(),
                 refreshSignal = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                opaqueContent = opaqueRoot,
             ) {
-            val bottomSheetBackdrop = rememberBlurBackdrop()
+            val bottomSheetBackdrop = rememberBlurBackdrop(opaqueContent = opaqueRoot)
             val overlayBackdropConsumers = remember { mutableStateMapOf<Any, Unit>() }
             val useBottomSearch = requestedBottomBarStyle == BottomBarStyle.GLASS && !landscape
             // Overlay content is composed by the root popup host.
@@ -1966,7 +1972,7 @@ fun MeloxApp(
             ) {
                 Scaffold(
                     modifier = Modifier.customPageBackground(),
-                    containerColor = rootPageContainerColor(),
+                    containerColor = rootContainerColor,
                     popupHost = {
                         GlassMenuLayer(glassMenus)
                         MiuixPopupHost()
@@ -1975,7 +1981,8 @@ fun MeloxApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .captureRootOverlayBackdrop(bottomSheetBackdrop) { menuOwnsBack },
+                        .captureRootOverlayBackdrop(bottomSheetBackdrop) { menuOwnsBack }
+                        .then(if (opaqueRoot) Modifier.background(MiuixTheme.colorScheme.surface) else Modifier),
                 ) {
                     val searchDestination = desiredNavBackStack.lastOrNull()?.entryContentKey()
                     val currentSearchAction = bottomSearchActions.values.firstOrNull {
@@ -2060,6 +2067,7 @@ fun MeloxApp(
                             miniPlayer = { chrome ->
                                 MiniPlayerHost(
                                     viewModel = viewModel,
+                                    compactPlayback = compactPlaybackState,
                                     artworkState = miniArtworkState,
                                     circularArtwork = settings.circularArtwork,
                                     squareArtwork = squarePlayerArtwork,
@@ -2463,7 +2471,6 @@ fun MeloxApp(
                                                             currentRoute = AppRoute.SPONSOR
                                                         },
                                                     )
-
 
                                                       // UP 主主页改成压在最上层的浮层（BiliUploaderOverlay），
                                                       // 路由这里保持空页，避免导航转场再插一层画面。
@@ -2983,6 +2990,7 @@ fun MeloxApp(
                         } else playbackArtworkColor
                         FullPlayerHost(
                             viewModel = viewModel,
+                            compactPlayback = compactPlaybackState,
                             artworkState = artworkState,
                             onArtworkDisplaySizeChanged = { artworkDisplaySizePx = it },
                             coverShape = settings.coverShape,
@@ -3166,6 +3174,7 @@ fun MeloxApp(
                     )
                 QueueSheetHost(
                     viewModel = viewModel,
+                    playback = compactPlaybackState,
                     show = showQueue,
                     onDismiss = { showQueue = false },
                 )

@@ -100,6 +100,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import java.util.UUID
 import java.io.IOException
+import com.smalljelly.melob.model.withoutPosition
 
 /** Immutable screen state assembled from persisted settings and the current scan session. */
 data class AppUiState(
@@ -489,13 +490,7 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = playbackState.value.currentItem != null,
         )
     private val compactControllerPlaybackState = playbackState
-        .map { state ->
-            state.copy(
-                positionMs = 0L,
-                positionUpdateElapsedRealtimeMs = 0L,
-                bufferedPositionMs = 0L,
-            )
-        }
+        .map { it.withoutPosition() }
         .distinctUntilChanged()
     private val playbackMetadataProjection = PlaybackMetadataProjection()
     val compactPlaybackState: StateFlow<PlaybackUiState> = combine(
@@ -509,11 +504,7 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = playbackState.value.copy(
-                positionMs = 0L,
-                positionUpdateElapsedRealtimeMs = 0L,
-                bufferedPositionMs = 0L,
-            ).withTrackMetadata(allLibraryTracks.value),
+            initialValue = playbackState.value.withoutPosition().withTrackMetadata(allLibraryTracks.value),
         )
     private val lyricPlaybackTarget = playbackState
         .map { it.currentItem to it.durationMs }

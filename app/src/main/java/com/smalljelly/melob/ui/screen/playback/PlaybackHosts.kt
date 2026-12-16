@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,10 +40,12 @@ import com.smalljelly.melob.ui.component.playback.PlaybackArtworkResource
 import com.smalljelly.melob.ui.component.playback.prefetchPlaybackArtworkResource
 import com.smalljelly.melob.ui.component.playback.prefetchPlaybackBackground
 import com.smalljelly.melob.ui.viewmodel.MeloxViewModel
+import com.smalljelly.melob.model.withoutPosition
 
 @Composable
 internal fun FullPlayerHost(
     viewModel: MeloxViewModel,
+    compactPlayback: State<PlaybackUiState>,
     artworkState: ArtworkTransitionState<Bitmap>,
     onArtworkDisplaySizeChanged: (Int) -> Unit,
     coverShape: CoverShape,
@@ -110,16 +113,10 @@ internal fun FullPlayerHost(
     val playbackState = if (playerActive || recordInPlace || drawInPlace) {
         viewModel.playbackState.collectAsStateWithLifecycle()
     } else {
-        viewModel.compactPlaybackState.collectAsStateWithLifecycle()
+        compactPlayback
     }
     val playback by remember(playbackState) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            playbackState.value.copy(
-                positionMs = 0L,
-                positionUpdateElapsedRealtimeMs = 0L,
-                bufferedPositionMs = 0L,
-            )
-        }
+        derivedStateOf(structuralEqualityPolicy()) { playbackState.value.withoutPosition() }
     }
     val lyrics by viewModel.lyricsState.collectAsStateWithLifecycle()
     val lyricCandidates by viewModel.lyricCandidates.collectAsStateWithLifecycle()
@@ -247,6 +244,7 @@ internal fun FullPlayerHost(
 @Composable
 internal fun MiniPlayerHost(
     viewModel: MeloxViewModel,
+    compactPlayback: State<PlaybackUiState>,
     artworkState: ArtworkTransitionState<Bitmap>,
     circularArtwork: Boolean,
     squareArtwork: Boolean,
@@ -278,7 +276,7 @@ internal fun MiniPlayerHost(
     onPlayerControlsBoundsChanged: (Rect) -> Unit,
     onArtworkBoundsChanged: (Rect) -> Unit,
 ) {
-    val playback by viewModel.compactPlaybackState.collectAsStateWithLifecycle()
+    val playback by compactPlayback
     SideEffect {
         onChromeChanged(chrome)
     }
@@ -384,10 +382,9 @@ internal fun playbackArtworkPrefetchItems(playback: PlaybackUiState): List<Playb
 
 @Composable
 internal fun PlaybackArtworkPrefetchEffect(
-    viewModel: MeloxViewModel,
+    playback: State<PlaybackUiState>,
     includeBlurredArtwork: Boolean,
 ) {
-    val playback = viewModel.compactPlaybackState.collectAsStateWithLifecycle()
     val items = remember(playback) {
         derivedStateOf(structuralEqualityPolicy()) { playbackArtworkPrefetchItems(playback.value) }
     }.value
@@ -429,10 +426,10 @@ internal fun PlaybackArtworkPrefetchEffect(
 @Composable
 internal fun QueueSheetHost(
     viewModel: MeloxViewModel,
+    playback: State<PlaybackUiState>,
     show: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val playback = viewModel.compactPlaybackState.collectAsStateWithLifecycle()
     val queue by remember(playback) {
         derivedStateOf(structuralEqualityPolicy()) { playback.value.queue }
     }
