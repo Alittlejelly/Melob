@@ -49,6 +49,13 @@ dependencyResolutionManagement {
                 includeGroup("com.github.promeg")
             }
         }
+        // NexioUI（含它传递的 SoftGlass）由 JitPack 构建，只放行这两个 group。
+        maven {
+            url = uri("https://jitpack.io")
+            content {
+                includeGroupByRegex("com\\.github\\.HaoZai000.*")
+            }
+        }
     }
 }
 

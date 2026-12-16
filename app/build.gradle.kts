@@ -42,7 +42,7 @@ val releaseSigningValues = listOf(
 val releaseSigningConfigured = localPropertiesFile.isFile &&
     releaseKeystoreFile?.isFile == true &&
     releaseSigningValues.all { (_, value) -> !value.isNullOrBlank() }
-val appVersionName = "2.0.1-" + ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+val appVersionName = "1.0.0-" + ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
     .format(DateTimeFormatter.ofPattern("yyMMddHHmm"))
 val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
     taskName.equals("assemble", ignoreCase = true) ||
@@ -84,16 +84,16 @@ android {
         "../third_party/miuix/glass/src/top/yukonga/miuix/kmp/upstream/glass",
     ))
 
-    namespace = "com.melox.player"
+    namespace = "com.smalljelly.melob"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "com.melox.player"
+        applicationId = "com.smalljelly.melob"
         minSdk = 28
         targetSdk = 37
-        versionCode = 11
+        versionCode = 100
         versionName = appVersionName
 
         ndk {
@@ -120,6 +120,10 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                // 项目自己的规则：Gson DTO 字段名、Retrofit 注解签名、行号保留。
+                // 注意 src/main/keepRules/*.keep 只在 AGP 9.3+ 的 optimization DSL 下生效，
+                // 本项目用 legacy isMinifyEnabled，必须走 proguardFiles 才真正被读取。
+                "proguard-rules.pro",
             )
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
@@ -158,11 +162,12 @@ abstract class RenameReleaseApkTask : DefaultTask() {
     @TaskAction
     fun copyVersionedApk() {
         val outputDirectory = apkDirectory.get().asFile
-        val targetFile = outputDirectory.resolve("Melox_${versionName.get()}.apk")
+        val targetFile = outputDirectory.resolve("Melob_${versionName.get()}.apk")
         val sourceFile = outputDirectory
             .listFiles { candidate ->
                 candidate.isFile &&
                     candidate.extension == "apk" &&
+                    !candidate.name.startsWith("Melob_") &&
                     !candidate.name.startsWith("Melox_")
             }
             ?.maxByOrNull { candidate -> candidate.lastModified() }
@@ -217,9 +222,14 @@ dependencies {
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
     implementation(libs.miuix.ui)
+    implementation(libs.nexioui)
     implementation(libs.reorderable)
     implementation(libs.taglib)
     implementation(libs.tinypinyin)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.zxing)
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

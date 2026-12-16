@@ -1,0 +1,391 @@
+package com.smalljelly.melob.ui.screen.library
+
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.smalljelly.melob.ui.component.adjustPadding
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.smalljelly.melob.ui.theme.referenceMusicHighlightColors
+import com.smalljelly.melob.R
+import com.smalljelly.melob.data.library.ArtistGroup
+import com.smalljelly.melob.data.library.FolderGroup
+import com.smalljelly.melob.data.library.SongSearchFields
+import com.smalljelly.melob.data.library.MusicSortConfig
+import com.smalljelly.melob.data.library.MusicSortField
+import com.smalljelly.melob.data.library.musicSectionKey
+import com.smalljelly.melob.ui.component.library.rememberLibrarySearch
+import com.smalljelly.melob.data.library.sortMusicTracks
+import com.smalljelly.melob.model.MusicTrack
+import com.smalljelly.melob.model.QueueInsertion
+import com.smalljelly.melob.model.ScanStatus
+import com.smalljelly.melob.ui.component.library.LibrarySearchBar
+import com.smalljelly.melob.ui.component.library.LibrarySearchButton
+import com.smalljelly.melob.ui.component.library.publishLibraryBottomSearchAction
+import com.smalljelly.melob.ui.component.TopAppBar
+import com.smalljelly.melob.ui.component.TopBarBackdrop
+import com.smalljelly.melob.ui.component.library.rememberSearchTopBarScrollBehavior
+import com.smalljelly.melob.ui.component.library.MusicSortButton
+import com.smalljelly.melob.ui.component.library.ShufflePlayButton
+import com.smalljelly.melob.ui.component.library.SelectionActionsAnimatedContent
+import com.smalljelly.melob.ui.component.library.SelectionNavigationIconAnimatedContent
+import com.smalljelly.melob.ui.component.library.AddSelectedTracksActions
+import com.smalljelly.melob.ui.component.Icon
+import top.yukonga.miuix.kmp.basic.BreadcrumbBar
+import top.yukonga.miuix.kmp.basic.BreadcrumbBarDefaults
+import top.yukonga.miuix.kmp.basic.BreadcrumbItem
+import com.smalljelly.melob.ui.component.IconButton
+import com.smalljelly.melob.ui.component.PageScaffold
+import com.smalljelly.melob.ui.component.LocalGlassSearchQuery
+import com.smalljelly.melob.ui.component.library.LocalSongListFileNameVisible
+import com.smalljelly.melob.ui.component.navigationBackIcon
+import com.smalljelly.melob.ui.component.topBarIconSize
+
+@Composable
+fun FolderDetailScreen(
+    folder: FolderGroup,
+    currentTrackId: Long?,
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    selectionExitRequest: Int,
+    onSelectionModeChange: (Boolean) -> Unit,
+    onTrackClick: (List<MusicTrack>, Int) -> Unit,
+    onShufflePlay: (List<MusicTrack>) -> Unit,
+    onAddToQueue: (List<MusicTrack>, QueueInsertion, () -> Unit) -> Unit,
+    onAddToPlaylist: (MusicTrack) -> Unit,
+    onAddTracksToPlaylist: (List<MusicTrack>, () -> Unit) -> Unit,
+    onGoToAlbum: (MusicTrack) -> Unit,
+    artistGroups: List<ArtistGroup>,
+    onGoToArtist: (ArtistGroup) -> Unit,
+    onExternalEditReturned: (Long) -> Unit,
+    showMusicTagEditor: Boolean,
+    showLyricoEditor: Boolean,
+    showLunaBeatEditor: Boolean,
+    showSaltAudioEditor: Boolean,
+    showSaltAudioAnalyzer: Boolean,
+    sortConfig: MusicSortConfig,
+    onSortConfigChange: (MusicSortConfig) -> Unit,
+    currentTrackContentUri: String? = null,
+    miniPlayerTop: Float? = null,
+    playerContentBounds: Rect = Rect.Zero,
+    childFolders: List<FolderGroup> = emptyList(),
+    childSongCounts: Map<String, Int> = emptyMap(),
+    breadcrumbItems: List<BreadcrumbItem> = emptyList(),
+    titleOverride: String? = null,
+    onDirectoryClick: (String) -> Unit = {},
+    onBreadcrumbClick: (Int) -> Unit = {},
+    onBlockFolder: (String) -> Unit = {},
+    scanStatus: ScanStatus = ScanStatus.Success(folder.tracks.size),
+) {
+    val searchDraft = remember(folder.key) { TextFieldState() }
+    var searchVisible by rememberSaveable(folder.key) { mutableStateOf(false) }
+    var searchFocused by remember(folder.key) { mutableStateOf(false) }
+    val canSearch = folder.tracks.isNotEmpty()
+    LaunchedEffect(canSearch) {
+        if (!canSearch) {
+            searchVisible = false
+            searchFocused = false
+        }
+    }
+    val searchFields = SongSearchFields(
+        showFileName = LocalSongListFileNameVisible.current,
+        unknownTitle = stringResource(R.string.music_unknown_title),
+    )
+    var selectedTrackUris by remember(folder.key) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var selectionMode by remember(folder.key) { mutableStateOf(false) }
+    val onDirectorySearchBack: () -> Unit = {
+        if (searchDraft.text.isNotEmpty()) {
+            searchDraft.clearText()
+        } else {
+            searchVisible = false
+            searchFocused = false
+        }
+    }
+    val handleBack: () -> Unit = {
+        if (breadcrumbItems.isNotEmpty() && searchVisible) onDirectorySearchBack() else onBack()
+    }
+    val scrollBehavior = rememberSearchTopBarScrollBehavior(searchVisible)
+    val directoryStateHolder = rememberSaveableStateHolder()
+    val breadcrumbListState = remember(folder.key) { LazyListState() }
+    val showSongActions = breadcrumbItems.isEmpty() || folder.tracks.isNotEmpty()
+    val sortedTracks = remember(folder.tracks, sortConfig) { sortMusicTracks(folder.tracks, sortConfig) }
+    val sectionIndexMap = remember(sortedTracks, sortConfig.field) {
+        buildMap {
+            sortedTracks.forEachIndexed { index, track ->
+                val key = when (sortConfig.field) {
+                    MusicSortField.ARTIST -> musicSectionKey(track.artist)
+                    MusicSortField.FILE_NAME -> musicSectionKey(track.fileName)
+                    else -> track.titleSectionKey
+                }
+                putIfAbsent(key, index)
+            }
+        }
+    }
+    var pendingBlockFolder by remember(folder.key) { mutableStateOf<FolderGroup?>(null) }
+    BackHandler(enabled = selectionMode && !searchVisible) {
+        selectedTrackUris = emptySet()
+        selectionMode = false
+    }
+    LaunchedEffect(folder.key, selectionMode) {
+        onSelectionModeChange(selectionMode)
+    }
+    LaunchedEffect(selectionExitRequest) {
+        if (selectionMode) {
+            selectedTrackUris = emptySet()
+            selectionMode = false
+        }
+    }
+
+    PageScaffold(
+        hasAlphabetIndex = true,
+            topBar = {
+            TopBarBackdrop {
+                TopAppBar(
+                    title = if (selectionMode) {
+                        if (selectedTrackUris.isEmpty()) {
+                            stringResource(R.string.selection_choose_songs)
+                        } else {
+                            stringResource(
+                                R.string.selection_selected_count,
+                                selectedTrackUris.size,
+                            )
+                        }
+                    } else {
+                        titleOverride ?: folder.name ?: stringResource(R.string.folder_unknown)
+                    },
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        SelectionNavigationIconAnimatedContent(
+                            selectionMode = selectionMode,
+                            onCloseSelection = {
+                                selectedTrackUris = emptySet()
+                                selectionMode = false
+                            },
+                            defaultNavigationIcon = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    IconButton(onClick = handleBack) {
+                                        Icon(
+                                            imageVector = navigationBackIcon(),
+                                            contentDescription = stringResource(R.string.back),
+                                            modifier = Modifier.topBarIconSize(),
+                                        )
+                                    }
+                                    if (showSongActions) {
+                                        ShufflePlayButton(
+                                            enabled = sortedTracks.isNotEmpty(),
+                                            onClick = { onShufflePlay(sortedTracks) },
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    actions = {
+                        val toggleSearch = {
+                            searchVisible = !searchVisible
+                            searchFocused = searchVisible
+                        }
+                        val searchInBottomBar = canSearch && publishLibraryBottomSearchAction(
+                            visible = searchVisible,
+                            onClick = toggleSearch,
+                        )
+                        SelectionActionsAnimatedContent(
+                            selectionMode = selectionMode,
+                            selectionActions = {
+                                AddSelectedTracksActions(
+                                    tracks = sortedTracks,
+                                    selectedUris = selectedTrackUris,
+                                    onSelectionChange = { selectedTrackUris = it },
+                                    onAddToPlaylist = onAddTracksToPlaylist,
+                                    onAddToQueue = onAddToQueue,
+                                    onAdded = {
+                                        selectedTrackUris = emptySet()
+                                        selectionMode = false
+                                    },
+                                )
+                            },
+                            defaultActions = {
+                                if (canSearch && !searchInBottomBar) {
+                                    LibrarySearchButton(visible = searchVisible, onClick = toggleSearch)
+                                }
+                                if (showSongActions) {
+                                    MusicSortButton(config = sortConfig, onConfigChange = onSortConfigChange)
+                                }
+                            },
+                        )
+                    },
+                    bottomContent = {
+                        Column {
+                            if (canSearch) {
+                                LibrarySearchBar(
+                                    visible = searchVisible,
+                                    focused = searchFocused,
+                                    queryState = searchDraft,
+                                    label = stringResource(R.string.search_hint),
+                                    onBackRequest = onDirectorySearchBack.takeIf { breadcrumbItems.isNotEmpty() },
+                                    onFocusedChange = { searchFocused = it },
+                                    onVisibleChange = { visible ->
+                                        searchVisible = visible
+                                        if (!visible) {
+                                            searchFocused = false
+                                        }
+                                    },
+                                )
+                            }
+                            if (breadcrumbItems.isNotEmpty()) {
+                                // BreadcrumbBar 0.9.4 reads body2 directly; limit the override to it.
+                                MiuixTheme(textStyles = MiuixTheme.textStyles.copy(
+                                    body2 = MiuixTheme.textStyles.footnote2,
+                                )) {
+                                    val colors = MiuixTheme.colorScheme
+                                    val isDark = colors.surface.luminance() < 0.5f
+                                    val highlightColors = if (MiuixTheme.isDynamicColor) {
+                                        colors.primary to colors.primary.copy(alpha = if (isDark) 0.2f else 0.15f)
+                                    } else {
+                                        referenceMusicHighlightColors(isDark)
+                                    }
+                                    BreadcrumbBar(
+                                        items = breadcrumbItems,
+                                        onItemClick = onBreadcrumbClick,
+                                        enabled = !selectionMode,
+                                        colors = BreadcrumbBarDefaults.breadcrumbBarColors(
+                                            color = if (isDark) Color(0xFF7B7B7B) else Color(0xFF8E94AA),
+                                            backgroundColor = if (isDark) Color(0xFF262626) else Color(0xFFF3F4F8),
+                                            separatorColor = if (isDark) Color(0xFF2C2C2C) else Color(0xFFD9D9D9),
+                                            highlightColor = highlightColors.first,
+                                            highlightBackgroundColor = highlightColors.second,
+                                        ),
+                                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        ) { padding ->
+        val searchQuery = LocalGlassSearchQuery.current
+        val showingResults = searchQuery != null
+        Box(
+            modifier = Modifier
+                .fillMaxSize(),
+        ) {
+            val displayedChildFolders = if (showingResults) emptyList() else childFolders
+            val songs = rememberLibrarySearch(
+                sortedTracks, searchDraft, searchQuery, searchFields,
+                matchedQueue = true, match = searchFields::match,
+            )
+            val listContent: @Composable (LazyListState) -> Unit = { listState ->
+                MusicListScreen(
+                    showLocateAction = !showingResults,
+                    showIndex = !showingResults,
+                    currentTrackContentUri = currentTrackContentUri,
+                    miniPlayerTop = miniPlayerTop,
+                    playerContentBounds = playerContentBounds,
+                    onTrackClick = onTrackClick,
+                    displayedTracks = songs.displayed,
+                    queueTracks = songs.queue,
+                    sectionIndexMap = if (showingResults) emptyMap() else sectionIndexMap,
+                    scanStatus = scanStatus,
+                    currentTrackId = currentTrackId,
+                    query = songs.query,
+                    sortConfig = sortConfig,
+                    onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onGoToAlbum = onGoToAlbum,
+                    artistGroups = artistGroups,
+                    onGoToArtist = onGoToArtist,
+                    onExternalEditReturned = onExternalEditReturned,
+                    showMusicTagEditor = showMusicTagEditor,
+                    showLyricoEditor = showLyricoEditor,
+                    showLunaBeatEditor = showLunaBeatEditor,
+                    showSaltAudioEditor = showSaltAudioEditor,
+                    showSaltAudioAnalyzer = showSaltAudioAnalyzer,
+                    scrollBehavior = scrollBehavior,
+                    listState = listState,
+                    topContentSpacing = if (breadcrumbItems.isNotEmpty()) 4.dp else 12.dp,
+                    contentPadding = padding.adjustPadding(
+                        bottom = { maxOf(it, bottomContentPadding) },
+                    ),
+                    selectionMode = selectionMode,
+                    selectedTrackUris = selectedTrackUris,
+                    onSelectionChange = { selectedTrackUris = it },
+                    onSelectionModeChange = { selectionMode = it },
+                    emptyContent = if (breadcrumbItems.isNotEmpty()) {
+                        { emptyModifier ->
+                            MusicLibraryEmptyState(
+                                scanStatus = scanStatus,
+                                query = searchQuery.orEmpty(),
+                                emptyMessageRes = R.string.folder_empty,
+                                noSearchResultsRes = R.string.folder_no_search_results,
+                                icon = MiuixIcons.Symbol.FolderFill.toImageVector(),
+                                modifier = emptyModifier,
+                            )
+                        }
+                    } else null,
+                    leadingItemCount = displayedChildFolders.size,
+                    leadingContent = {
+                        items(
+                            items = displayedChildFolders,
+                            key = { "directory:${it.key}" },
+                            contentType = { "folder" },
+                        ) { child ->
+                            FolderListItem(
+                                folder = child,
+                                songCount = childSongCounts[child.key] ?: child.tracks.size,
+                                onClick = {
+                                    selectedTrackUris = emptySet()
+                                    selectionMode = false
+                                    onDirectoryClick(child.key)
+                                },
+                                onLongClick = { pendingBlockFolder = child },
+                            )
+                        }
+                    },
+                )
+            }
+            // The browse viewport keeps its saved position while the overlay has its own list state.
+            if (showingResults) {
+                listContent(rememberLazyListState())
+            } else {
+                directoryStateHolder.SaveableStateProvider(folder.key) {
+                    listContent(if (breadcrumbItems.isNotEmpty()) breadcrumbListState else rememberLazyListState())
+                }
+            }
+        }
+    }
+    FolderHideDialog(
+        folder = pendingBlockFolder,
+        onDismiss = { pendingBlockFolder = null },
+        onBlockFolder = onBlockFolder,
+    )
+}

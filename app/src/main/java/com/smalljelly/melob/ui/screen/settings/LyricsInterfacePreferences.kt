@@ -1,0 +1,236 @@
+package com.smalljelly.melob.ui.screen.settings
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.smalljelly.melob.model.LyricsTranslationLanguage
+import com.smalljelly.melob.model.LyricAnimationMode
+import com.smalljelly.melob.R
+import com.smalljelly.melob.ui.screen.playback.DEFAULT_LYRIC_FONT_SCALE
+import com.smalljelly.melob.ui.screen.playback.LYRICS_FONT_WEIGHT_STEP_COUNT
+import com.smalljelly.melob.ui.screen.playback.LYRIC_PRIMARY_FONT_SIZE_SP
+import com.smalljelly.melob.ui.screen.playback.MAX_LYRIC_FONT_SCALE
+import com.smalljelly.melob.ui.screen.playback.MAX_LYRIC_FONT_WEIGHT
+import com.smalljelly.melob.ui.screen.playback.MIN_LYRIC_FONT_SCALE
+import com.smalljelly.melob.ui.screen.playback.MIN_LYRIC_FONT_WEIGHT
+import com.smalljelly.melob.ui.screen.playback.TappableSliderPreference
+import kotlin.math.roundToInt
+import com.smalljelly.melob.ui.component.PageCard as Card
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.smalljelly.melob.ui.component.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Composable
+internal fun LyricsInterfacePreferences(
+    leftAlignPlayerTitle: Boolean,
+    centerLyrics: Boolean,
+    centerLyricsEnabled: Boolean,
+    lyricFontScale: Float,
+    lyricFontWeight: Int,
+    lyricBlurEnabled: Boolean,
+    lyricAdvanceEnabled: Boolean = false,
+    lyricAnimationMode: LyricAnimationMode,
+    hideControlsOnLyrics: Boolean,
+    onLeftAlignPlayerTitleChange: (Boolean) -> Unit,
+    onCenterLyricsChange: (Boolean) -> Unit,
+    onLyricFontScalePreview: (Float) -> Unit,
+    onLyricFontScaleCommit: () -> Unit,
+    onLyricFontWeightPreview: (Int) -> Unit,
+    onLyricFontWeightCommit: () -> Unit,
+    onLyricBlurEnabledChange: (Boolean) -> Unit,
+    onLyricAdvanceEnabledChange: (Boolean) -> Unit = {},
+    onLyricAnimationModeChange: (LyricAnimationMode) -> Unit,
+    onHideControlsOnLyricsChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    cardColor: Color = MiuixTheme.colorScheme.surfaceContainer,
+    usePageMaterial: Boolean = true,
+    showHideControls: Boolean = true,
+    onOpenManualLyricMatch: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = cardColor),
+            usePageMaterial = usePageMaterial,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SwitchPreference(
+                    title = stringResource(R.string.player_title_left_aligned),
+                    checked = leftAlignPlayerTitle,
+                    onCheckedChange = onLeftAlignPlayerTitleChange,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.lyrics_center),
+                    summary = if (centerLyricsEnabled) null else stringResource(R.string.lyrics_center_duet_unavailable),
+                    checked = centerLyrics,
+                    enabled = centerLyricsEnabled,
+                    onCheckedChange = onCenterLyricsChange,
+                )
+                TappableSliderPreference(
+                    value = lyricFontScale,
+                    onValueChange = onLyricFontScalePreview,
+                    title = stringResource(R.string.lyrics_size),
+                    valueText = stringResource(
+                        R.string.lyrics_size_value,
+                        (LYRIC_PRIMARY_FONT_SIZE_SP * lyricFontScale).roundToInt(),
+                    ),
+                    valueRange = MIN_LYRIC_FONT_SCALE..MAX_LYRIC_FONT_SCALE,
+                    onValueChangeFinished = onLyricFontScaleCommit,
+                    showKeyPoints = true,
+                    keyPoints = listOf(DEFAULT_LYRIC_FONT_SCALE),
+                )
+                TappableSliderPreference(
+                    value = lyricFontWeight.toFloat(),
+                    onValueChange = { onLyricFontWeightPreview(it.roundToInt()) },
+                    title = stringResource(R.string.lyrics_weight),
+                    valueText = stringResource(R.string.lyrics_weight_value, lyricFontWeight),
+                    valueRange = MIN_LYRIC_FONT_WEIGHT.toFloat()..
+                        MAX_LYRIC_FONT_WEIGHT.toFloat(),
+                    steps = LYRICS_FONT_WEIGHT_STEP_COUNT,
+                    onValueChangeFinished = onLyricFontWeightCommit,
+                    showKeyPoints = true,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.lyrics_blur),
+                    summary = stringResource(R.string.lyrics_blur_summary),
+                    checked = lyricBlurEnabled,
+                    onCheckedChange = onLyricBlurEnabledChange,
+                )
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = cardColor),
+            usePageMaterial = usePageMaterial,
+        ) {
+            val modes = LyricAnimationMode.entries
+            OverlayDropdownPreference(
+                items = modes.map { lyricAnimationModeLabel(it) },
+                selectedIndex = modes.indexOf(lyricAnimationMode).coerceAtLeast(0),
+                title = stringResource(R.string.lyrics_word_animation),
+                onSelectedIndexChange = { index ->
+                    modes.getOrNull(index)?.let(onLyricAnimationModeChange)
+                },
+            )
+            AnimatedVisibility(visible = lyricAnimationMode != LyricAnimationMode.NEVER) {
+                SwitchPreference(
+                    title = stringResource(R.string.lyrics_advance),
+                    summary = stringResource(R.string.lyrics_advance_summary),
+                    checked = lyricAdvanceEnabled,
+                    onCheckedChange = onLyricAdvanceEnabledChange,
+                )
+            }
+        }
+        if (showHideControls) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.defaultColors(color = cardColor),
+                usePageMaterial = usePageMaterial,
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.lyrics_hide_controls),
+                    summary = stringResource(R.string.lyrics_hide_controls_summary),
+                    checked = hideControlsOnLyrics,
+                    onCheckedChange = onHideControlsOnLyricsChange,
+                )
+            }
+        }
+        // 手动匹配入口（参考 MeiloB）：自动匹配抓不到正确歌词时，用户可以自己搜索并选用。
+        if (onOpenManualLyricMatch != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.defaultColors(color = cardColor),
+                usePageMaterial = usePageMaterial,
+            ) {
+                BasicComponent(
+                    title = stringResource(R.string.lyrics_match_entry),
+                    summary = stringResource(R.string.lyrics_match_entry_summary),
+                    onClick = onOpenManualLyricMatch,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun lyricAnimationModeLabel(mode: LyricAnimationMode): String = stringResource(
+    when (mode) {
+        LyricAnimationMode.CURRENT_LINE -> R.string.lyrics_animation_current_line
+        LyricAnimationMode.EXTEND_TO_ALL -> R.string.lyrics_animation_extend_to_all
+        LyricAnimationMode.ALWAYS -> R.string.lyrics_animation_always
+        LyricAnimationMode.NEVER -> R.string.lyrics_animation_never
+    },
+)
+
+@Composable
+private fun lyricsTranslationLanguageLabel(language: LyricsTranslationLanguage): String = stringResource(
+    when (language) {
+        LyricsTranslationLanguage.AUTO -> R.string.lyrics_translation_language_auto
+        LyricsTranslationLanguage.CHINESE -> R.string.lyrics_translation_language_chinese
+        LyricsTranslationLanguage.ENGLISH -> R.string.lyrics_translation_language_english
+        LyricsTranslationLanguage.ALL -> R.string.lyrics_translation_language_all
+    },
+)
+
+@Composable
+internal fun LyricsTranslationPreferences(
+    showLyricsTranslation: Boolean,
+    showLyricsRomanization: Boolean,
+    lyricsTranslationLanguage: LyricsTranslationLanguage,
+    onShowLyricsTranslationChange: (Boolean) -> Unit,
+    onShowLyricsRomanizationChange: (Boolean) -> Unit,
+    onLyricsTranslationLanguageChange: (LyricsTranslationLanguage) -> Unit,
+    modifier: Modifier = Modifier,
+    cardColor: Color = MiuixTheme.colorScheme.surfaceContainer,
+    usePageMaterial: Boolean = true,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = cardColor),
+            usePageMaterial = usePageMaterial,
+        ) {
+            SwitchPreference(
+                title = stringResource(R.string.lyrics_translation),
+                checked = showLyricsTranslation,
+                onCheckedChange = onShowLyricsTranslationChange,
+            )
+            val translationLanguages = LyricsTranslationLanguage.entries
+            OverlayDropdownPreference(
+                title = stringResource(R.string.lyrics_translation_language),
+                items = translationLanguages.map { lyricsTranslationLanguageLabel(it) },
+                selectedIndex = translationLanguages.indexOf(lyricsTranslationLanguage),
+                enabled = showLyricsTranslation,
+                onSelectedIndexChange = { index ->
+                    translationLanguages.getOrNull(index)?.let(onLyricsTranslationLanguageChange)
+                },
+            )
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = cardColor),
+            usePageMaterial = usePageMaterial,
+        ) {
+            SwitchPreference(
+                title = stringResource(R.string.lyrics_romanization),
+                checked = showLyricsRomanization,
+                onCheckedChange = onShowLyricsRomanizationChange,
+            )
+
+        }
+    }
+}

@@ -5,7 +5,7 @@
     <string name="artwork_dimensions">%1$d × %2$d</string>
     <string name="artwork_download">Download artwork</string>
     <string name="artwork_share">Share artwork</string>
-    <string name="artwork_saved">Artwork saved to the Melox album</string>
+    <string name="artwork_saved">Artwork saved to the Melob album</string>
     <string name="artwork_save_permission_denied">Storage permission is needed to save artwork to the gallery</string>
     <string name="artwork_unavailable">Original artwork is unavailable</string>
     <string name="artwork_export_failed">Could not save or share artwork</string>
@@ -22,7 +22,7 @@
     <string name="playlist_remove_selected_message">Remove the selected %1$d songs from this playlist?</string>
     <string name="playlist_remove_selected_cancel">Cancel</string>
     <string name="playlist_remove_selected_confirm">Confirm</string>
-    <string name="app_name">Melox</string>
+    <string name="app_name">Melob</string>
 
     <string name="navigation_home">Home</string>
     <string name="navigation_music">Songs</string>
@@ -200,7 +200,7 @@
 
     <string name="no_track_selected">No track selected</string>
     <string name="player_time_unavailable">--:--</string>
-    <string name="mini_player_title">Melox</string>
+    <string name="mini_player_title">Melob</string>
     <string name="mini_player_empty">No music playing</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
@@ -279,7 +279,7 @@
     <string name="settings_about_title">About app</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_location">Backup location</string>
-    <string name="backup_default_location">Internal storage / Download / Melox</string>
+    <string name="backup_default_location">Internal storage / Download / Melob</string>
     <string name="backup_internal_location">Internal storage / %1$s</string>
     <string name="backup_change_location">Change backup location</string>
     <string name="backup_use_default_location">Use default location</string>
@@ -472,7 +472,7 @@
     <string name="track_transition_experimental">Experimental feature</string>
     <string name="track_transition_seconds">%1$d s</string>
     <string name="playback_high_precision_output">High-precision output</string>
-    <string name="playback_melox_equalizer">Melox Equalizer</string>
+    <string name="playback_melox_equalizer">Melob Equalizer</string>
     <string name="playback_equalizer_adjustment">Equalizer adjustment</string>
     <string name="playback_equalizer_reset">Reset</string>
     <string name="playback_equalizer_gain">%1$s dB</string>
@@ -496,6 +496,17 @@
     <string name="lyrics_animation_never">Never</string>
     <string name="lyrics_blur">Lyrics blur</string>
     <string name="lyrics_blur_summary">Blur inactive lyrics</string>
+    <string name="lyrics_match_title">Match lyrics manually</string>
+    <string name="lyrics_match_entry">Match lyrics manually</string>
+    <string name="lyrics_match_entry_summary">Search and pick lyrics when automatic matching fails</string>
+    <string name="lyrics_match_search">Search</string>
+    <string name="lyrics_match_searching">Searching…</string>
+    <string name="lyrics_match_empty">No candidates found, try another keyword</string>
+    <string name="lyrics_match_count">%1$d candidates</string>
+    <string name="lyrics_match_clear">Use automatic matching</string>
+    <string name="lyrics_match_search_hint">Search song or artist</string>
+    <string name="lyrics_match_current">Now playing</string>
+    <string name="queue_reverse_order">Reverse order</string>
     <string name="lyrics_center">Center lyrics</string>
     <string name="lyrics_center_duet_unavailable">Duet lyrics use left and right alignment</string>
     <string name="lyrics_hide_controls">Hide controls on lyrics page</string>
@@ -545,6 +556,8 @@
     <string name="about_project_title">Project repository</string>
     <string name="about_join_group_title">Join group</string>
     <string name="about_sponsor_title">Sponsor support</string>
+    <string name="about_thanks_melox">Thanks to Melob</string>
+    <string name="about_thanks_nexio">Thanks to NexioUI</string>
     <string name="about_github_label">Github</string>
     <string name="about_telegram_label">Telegram</string>
     <string name="sponsor_code_description">Sponsorship code</string>
@@ -562,7 +575,7 @@
     <string name="music_hide_confirm">Hide %1$s? It will be removed from the song list and playback queue. The file will be kept.</string>
     <string name="music_delete_confirm">Permanently delete %1$s? The source file will be deleted and cannot be recovered.</string>
     <string name="music_delete_failed">Could not delete the song file</string>
-    <string name="music_cache_save_error">Unable to update the music cache. Melox will retry.</string>
+    <string name="music_cache_save_error">Unable to update the music cache. Melob will retry.</string>
     <string name="music_delete_write_access">Select the folder containing this song to allow file deletion</string>
     <string name="folder_internal_storage">Internal storage</string>
     <string name="lyrics_translation_language">Translation language</string>

@@ -21,9 +21,11 @@ out/
 
 # Gradle and Kotlin caches
 .gradle/
+.gradle-local/
 .kotlin/
 **/build/
 local.properties
+acl-recovery/
 
 # Native build output
 .externalNativeBuild/
@@ -34,6 +36,8 @@ scripts/
 artifacts/
 captures/
 work/
+app/debug/
+app/release/
 *.apk
 *.aab
 *.ap_
@@ -54,6 +58,7 @@ replay_pid*
 !.env.example
 *.jks
 *.keystore
+keystore/
 *.p12
 *.pfx
 *.pem

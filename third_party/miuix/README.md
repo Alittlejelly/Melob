@@ -261,7 +261,7 @@ so its sampling origin agrees with the full-width bar. The top switch uses a
 
 The app vendors the used Regular vectors from `miuix-glass-icons` at upstream
 commit `797835f92a6aef3ce46a3bd1969d9d4f3a25b3bb`. Their Apache-2.0 source headers
-are retained in `glass/src/com/melox/player/ui/icon`. The app-side Icon adapter
+are retained in `glass/src/com/smalljelly/melob/ui/icon`. The app-side Icon adapter
 selects these vectors for OS4. Home uses the original Miuix vector, RecordingTape
 represents sidebar playlists, and AiScan represents albums and album empty states.
 

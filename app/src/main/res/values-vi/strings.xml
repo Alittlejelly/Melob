@@ -6,7 +6,7 @@
     <string name="artwork_dimensions">%1$d × %2$d</string>
     <string name="artwork_download">Tải ảnh bìa xuống</string>
     <string name="artwork_share">Chia sẻ ảnh bìa</string>
-    <string name="artwork_saved">Đã lưu ảnh bìa vào album Melox</string>
+    <string name="artwork_saved">Đã lưu ảnh bìa vào album Melob</string>
     <string name="artwork_save_permission_denied">Cần quyền truy cập bộ nhớ để lưu ảnh bìa vào thư viện ảnh</string>
     <string name="artwork_unavailable">Không có ảnh bìa gốc</string>
     <string name="artwork_export_failed">Không thể lưu hoặc chia sẻ ảnh bìa</string>
@@ -23,7 +23,7 @@
     <string name="playlist_remove_selected_message">Xóa %1$d bài hát đã chọn khỏi danh sách phát này?</string>
     <string name="playlist_remove_selected_cancel">Hủy</string>
     <string name="playlist_remove_selected_confirm">Xác nhận</string>
-    <string name="app_name">Melox</string>
+    <string name="app_name">Melob</string>
 
     <string name="navigation_home">Trang chủ</string>
     <string name="navigation_music">Bài hát</string>
@@ -201,7 +201,7 @@
 
     <string name="no_track_selected">Chưa chọn bài hát</string>
     <string name="player_time_unavailable">--:--</string>
-    <string name="mini_player_title">Melox</string>
+    <string name="mini_player_title">Melob</string>
     <string name="mini_player_empty">Không có nhạc đang phát</string>
     <string name="play">Phát</string>
     <string name="pause">Tạm dừng</string>
@@ -274,7 +274,7 @@
     <string name="settings_about_title">Giới thiệu ứng dụng</string>
     <string name="backup_title">Sao lưu &amp; khôi phục</string>
     <string name="backup_location">Vị trí sao lưu</string>
-    <string name="backup_default_location">Bộ nhớ trong / Download / Melox</string>
+    <string name="backup_default_location">Bộ nhớ trong / Download / Melob</string>
     <string name="backup_internal_location">Bộ nhớ trong / %1$s</string>
     <string name="backup_change_location">Đổi vị trí sao lưu</string>
     <string name="backup_use_default_location">Dùng vị trí mặc định</string>
@@ -467,7 +467,7 @@
     <string name="track_transition_experimental">Tính năng thử nghiệm</string>
     <string name="track_transition_seconds">%1$d giây</string>
     <string name="playback_high_precision_output">Đầu ra âm thanh độ chính xác cao</string>
-    <string name="playback_melox_equalizer">Bộ chỉnh âm Melox</string>
+    <string name="playback_melox_equalizer">Bộ chỉnh âm Melob</string>
     <string name="playback_equalizer_adjustment">Điều chỉnh bộ chỉnh âm</string>
     <string name="playback_equalizer_reset">Đặt lại</string>
     <string name="playback_equalizer_gain">%1$s dB</string>
@@ -540,6 +540,8 @@
     <string name="about_project_title">Kho mã nguồn dự án</string>
     <string name="about_join_group_title">Tham gia nhóm</string>
     <string name="about_sponsor_title">Ủng hộ nhà phát triển</string>
+    <string name="about_thanks_melox">Cảm ơn Melob</string>
+    <string name="about_thanks_nexio">Cảm ơn NexioUI</string>
     <string name="about_github_label">Github</string>
     <string name="about_telegram_label">Telegram</string>
     <string name="sponsor_code_description">Mã ủng hộ</string>
@@ -557,7 +559,7 @@
     <string name="music_hide_confirm">Ẩn %1$s? Bài hát sẽ bị xóa khỏi danh sách bài hát và hàng đợi phát. Tệp nhạc vẫn được giữ nguyên.</string>
     <string name="music_delete_confirm">Xóa vĩnh viễn %1$s? Tệp gốc sẽ bị xóa và không thể khôi phục.</string>
     <string name="music_delete_failed">Không thể xóa tệp bài hát</string>
-    <string name="music_cache_save_error">Không thể cập nhật bộ nhớ đệm nhạc. Melox sẽ thử lại.</string>
+    <string name="music_cache_save_error">Không thể cập nhật bộ nhớ đệm nhạc. Melob sẽ thử lại.</string>
     <string name="music_delete_write_access">Chọn thư mục chứa bài hát này để cấp quyền xóa tệp</string>
     <string name="folder_internal_storage">Bộ nhớ trong</string>
     <string name="lyrics_translation_language">Ngôn ngữ bản dịch</string>

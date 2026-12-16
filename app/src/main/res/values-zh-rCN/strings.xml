@@ -5,7 +5,7 @@
     <string name="artwork_dimensions">%1$d × %2$d</string>
     <string name="artwork_download">下载封面</string>
     <string name="artwork_share">分享封面</string>
-    <string name="artwork_saved">封面已保存到 Melox 相册</string>
+    <string name="artwork_saved">封面已保存到 Melob 相册</string>
     <string name="artwork_save_permission_denied">保存封面到相册需要存储权限</string>
     <string name="artwork_unavailable">无法读取原始封面</string>
     <string name="artwork_export_failed">封面保存或分享失败</string>
@@ -22,7 +22,7 @@
     <string name="playlist_remove_selected_message">确定移除已选的%1$d首歌曲吗?</string>
     <string name="playlist_remove_selected_cancel">取消</string>
     <string name="playlist_remove_selected_confirm">确认</string>
-    <string name="app_name">Melox</string>
+    <string name="app_name">Melob</string>
 
     <string name="navigation_home">首页</string>
     <string name="navigation_music">歌曲</string>
@@ -192,7 +192,7 @@
 
     <string name="no_track_selected">未选择歌曲</string>
     <string name="player_time_unavailable">--:--</string>
-    <string name="mini_player_title">Melox</string>
+    <string name="mini_player_title">Melob</string>
     <string name="mini_player_empty">暂无播放音乐</string>
     <string name="play">播放</string>
     <string name="pause">暂停</string>
@@ -265,7 +265,7 @@
     <string name="settings_about_title">关于应用</string>
     <string name="backup_title">备份与恢复</string>
     <string name="backup_location">备份位置</string>
-    <string name="backup_default_location">内部存储 / Download / Melox</string>
+    <string name="backup_default_location">内部存储 / Download / Melob</string>
     <string name="backup_internal_location">内部存储 / %1$s</string>
     <string name="backup_change_location">更改备份位置</string>
     <string name="backup_use_default_location">使用默认位置</string>
@@ -452,7 +452,7 @@
     <string name="track_transition_experimental">实验性功能</string>
     <string name="track_transition_seconds">%1$d 秒</string>
     <string name="playback_high_precision_output">高精度输出</string>
-    <string name="playback_melox_equalizer">Melox均衡器</string>
+    <string name="playback_melox_equalizer">Melob均衡器</string>
     <string name="playback_equalizer_adjustment">均衡器调节</string>
     <string name="playback_equalizer_reset">重置</string>
     <string name="playback_equalizer_gain">%1$s dB</string>
@@ -476,6 +476,17 @@
     <string name="lyrics_animation_never">从不</string>
     <string name="lyrics_blur">歌词模糊</string>
     <string name="lyrics_blur_summary">模糊非当前歌词</string>
+    <string name="lyrics_match_title">手动匹配歌词</string>
+    <string name="lyrics_match_entry">手动匹配歌词</string>
+    <string name="lyrics_match_entry_summary">自动匹配不到时可自己搜索并选用</string>
+    <string name="lyrics_match_search">搜索</string>
+    <string name="lyrics_match_searching">正在搜索…</string>
+    <string name="lyrics_match_empty">没有找到候选，换个关键词试试</string>
+    <string name="lyrics_match_count">%1$d 条候选</string>
+    <string name="lyrics_match_clear">恢复自动匹配</string>
+    <string name="lyrics_match_search_hint">搜索歌名或歌手</string>
+    <string name="lyrics_match_current">当前播放</string>
+    <string name="queue_reverse_order">倒序播放</string>
     <string name="lyrics_center">歌词居中</string>
     <string name="lyrics_center_duet_unavailable">对唱歌词使用左右对齐</string>
     <string name="lyrics_hide_controls">歌词页隐藏控制</string>
@@ -525,6 +536,8 @@
     <string name="about_project_title">项目仓库</string>
     <string name="about_join_group_title">加入群组</string>
     <string name="about_sponsor_title">赞助支持</string>
+    <string name="about_thanks_melox">感谢 Melob</string>
+    <string name="about_thanks_nexio">感谢 NexioUI</string>
     <string name="about_github_label">Github</string>
     <string name="about_telegram_label">Telegram</string>
     <string name="sponsor_code_description">赞助码</string>
