@@ -679,15 +679,13 @@ internal fun PlayerLyricActionsRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     blurBackdrop: Backdrop? = null,
+    sideInset: Dp = 0.dp,
 ) {
     val secondaryControlColor = emphasisControlColor.copy(alpha = 0.6f)
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val lyricsSettingsButton: @Composable (Modifier) -> Unit = { buttonModifier ->
         PlayerFunctionButton(
             onClick = onOpenLyricsSettings,
+            modifier = buttonModifier,
             blurBackdrop = blurBackdrop,
             enabled = enabled,
         ) {
@@ -698,14 +696,15 @@ internal fun PlayerLyricActionsRow(
                 tint = secondaryControlColor,
             )
         }
-        repeat(3) { Spacer(Modifier.width(IconButtonDefaults.MinWidth)) }
+    }
+    val translationButton: @Composable (Modifier) -> Unit = { buttonModifier ->
         PlayerFunctionButton(
             onClick = onToggleLyricsTranslation,
             onLongClick = onOpenTranslationSettings,
             onLongClickLabel = stringResource(R.string.lyrics_translation_open),
             enabled = enabled,
             blurBackdrop = blurBackdrop,
-            modifier = Modifier.semantics {
+            modifier = buttonModifier.semantics {
                 toggleableState = ToggleableState(showLyricsTranslation)
             },
         ) {
@@ -718,7 +717,40 @@ internal fun PlayerLyricActionsRow(
             )
         }
     }
+    if (sideInset > 0.dp) {
+        // 宽屏歌词栏较窄且歌词左对齐：两端按钮收进歌词文本列之外的侧边留白，
+        // 图标右（左）边缘与文本列保持 LYRIC_ACTION_TEXT_GAP 间距，避免压住歌词。
+        val targetCenter = sideInset - LYRIC_ACTION_TEXT_GAP - LYRIC_ACTION_ICON_SIZE / 2f
+        val edgeShift = (IconButtonDefaults.MinWidth / 2f - targetCenter).coerceAtLeast(0.dp)
+        Box(modifier) {
+            lyricsSettingsButton(
+                Modifier.align(Alignment.CenterStart)
+                    .offset(x = -edgeShift - LYRIC_SETTINGS_EXTRA_LEFT_SHIFT),
+            )
+            translationButton(
+                Modifier.align(Alignment.CenterEnd)
+                    .offset(x = edgeShift - LYRIC_TRANSLATION_EXTRA_LEFT_SHIFT),
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            lyricsSettingsButton(Modifier)
+            repeat(3) { Spacer(Modifier.width(IconButtonDefaults.MinWidth)) }
+            translationButton(Modifier)
+        }
+    }
 }
+
+// 歌词操作行：贴靠侧边留白时，图标尺寸与图标到歌词文本列的最小间距。
+private val LYRIC_ACTION_ICON_SIZE = 28.dp
+private val LYRIC_ACTION_TEXT_GAP = 4.dp
+// 宽屏歌词操作行：在默认贴边位置基础上额外左移的量（平板反馈：设置按钮 -10px，翻译按钮 -20px）。
+private val LYRIC_SETTINGS_EXTRA_LEFT_SHIFT = 10.dp
+private val LYRIC_TRANSLATION_EXTRA_LEFT_SHIFT = 20.dp
 
 @Composable
 private fun PlayerFunctionButton(

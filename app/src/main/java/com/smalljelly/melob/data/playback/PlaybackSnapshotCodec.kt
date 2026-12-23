@@ -24,7 +24,7 @@ import java.util.zip.CheckedOutputStream
 /** Compact, checksummed encoding for playback restoration. */
 internal object PlaybackSnapshotCodec {
     private const val MAGIC = 0x4D454C50
-    private const val VERSION = 5
+    private const val VERSION = 6
     private const val MIN_SUPPORTED_VERSION = 1
     private const val MAX_QUEUE_SIZE = 100_000
     private const val MAX_STRING_BYTES = 1_048_576
@@ -57,6 +57,8 @@ internal object PlaybackSnapshotCodec {
             output.writeInt(item.playbackMode.ordinal)
             output.writeNullableString(item.artworkUri)
             output.writeNullableLong(item.uploaderMid)
+            output.writeNullableString(item.partGroupKey)
+            output.writeNullableString(item.partGroupTitle)
         }
         output.writeInt(snapshot.currentIndex)
         output.writeLong(snapshot.positionMs)
@@ -102,6 +104,8 @@ internal object PlaybackSnapshotCodec {
                 },
                 artworkUri = if (version >= 4) input.readNullableString() else null,
                 uploaderMid = if (version >= 5) input.readNullableLong() else null,
+                partGroupKey = if (version >= 6) input.readNullableString() else null,
+                partGroupTitle = if (version >= 6) input.readNullableString() else null,
             )
         }
         val currentIndex = input.readInt()

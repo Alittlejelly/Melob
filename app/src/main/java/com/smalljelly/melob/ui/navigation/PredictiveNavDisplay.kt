@@ -39,6 +39,9 @@ internal val LocalWindowBackDispatcherOwner =
 internal val LocalOrdinaryBackDispatcherOwner =
     compositionLocalOf<NavigationEventDispatcherOwner?> { null }
 
+/** 全屏播放器是否盖在当前页面之上；页面内的搜索等返回处理器在此期间必须让出返回。 */
+internal val LocalPlayerOverlayMounted = compositionLocalOf { false }
+
 /** Retains the complete host, including its adaptive chrome and dispatcher ownership. */
 @Composable
 internal fun rememberNavigationHostContent(content: @Composable () -> Unit): @Composable () -> Unit {

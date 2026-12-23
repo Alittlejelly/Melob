@@ -115,6 +115,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 本地配置了发布密钥时，debug 也使用同一签名，便于覆盖安装已签名的测试包。
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -137,6 +143,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Shizuku UserService 通过 AIDL 与壳进程通信（背屏投送）。
+        aidl = true
     }
     androidResources {
         localeFilters += setOf("en", "zh-rCN", "b+zh+Hant", "ja", "vi")
@@ -228,6 +236,8 @@ dependencies {
     implementation(libs.tinypinyin)
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     implementation(libs.zxing)
     implementation(libs.zxing.core)
     testImplementation(libs.junit)

@@ -541,6 +541,47 @@ class PlaybackController(context: Context) {
         controller.prepare()
     }
 
+    /**
+     * 把队列 [index] 处的单个 B 站视频条目替换成它的全部分P条目。
+     * 当前播放项恰好就是它时保持播放位置和对应分P；其他情况直接用 replaceMediaItems 原地扩展，
+     * 不影响正在播放的曲目与进度。
+     */
+    fun replaceBiliQueueItemWithParts(
+        index: Int,
+        expectedMediaId: String,
+        tracks: List<com.smalljelly.melob.data.bili.BiliTrack>,
+    ) {
+        if (tracks.isEmpty()) return
+        withController { controller ->
+            if (!isValidQueueIndex(index, controller.mediaItemCount)) return@withController
+            val existing = controller.getMediaItemAt(index)
+            if (existing.mediaId != expectedMediaId) return@withController
+            val playbackMode = controller.currentPlaybackMode()
+            val baseOrder = existing.toPlaybackQueueItem().sourceOrder
+            val newItems = tracks.mapIndexed { offset, track ->
+                track.toMeloxQueueItem(playbackMode, baseOrder + offset * 0.001)
+                    .toBiliMediaItem(artworkUri = track.cover)
+            }
+            if (index == controller.currentMediaItemIndex) {
+                val currentCid = existing.mediaMetadata.extras
+                    ?.getString("com.smalljelly.melob.CONTENT_URI")
+                    ?.substringAfterLast('_')
+                    ?.toLongOrNull()
+                val targetOffset = tracks.indexOfFirst { it.cid == currentCid }.coerceAtLeast(0)
+                val position = controller.currentPosition
+                val items = buildList {
+                    for (i in 0 until controller.mediaItemCount) {
+                        if (i == index) addAll(newItems) else add(controller.getMediaItemAt(i))
+                    }
+                }
+                controller.setMediaItems(items, index + targetOffset, position)
+                controller.prepare()
+            } else {
+                controller.replaceMediaItems(index, index + 1, newItems)
+            }
+        }
+    }
+
     fun remove(index: Int) = withController { controller ->
         if (isValidQueueIndex(index, controller.mediaItemCount)) {
             controller.removeMediaItem(index)

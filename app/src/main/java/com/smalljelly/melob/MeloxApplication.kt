@@ -31,6 +31,14 @@ class MeloxApplication : Application() {
     internal val biliRepository by lazy { BiliRepository(this) }
     internal val biliLyricsRepository by lazy { BiliLyricsRepository(biliRepository) }
     internal val backupRepository by lazy { BackupRepository(this, playlistRepository, settingsRepository) { listeningStatistics } }
+
+    /**
+     * 进程级共享 ViewModel：主界面与背屏 [com.smalljelly.melob.ui.rear.RearScreenActivity]
+     * 共用同一个实例，背屏只展示播放器界面，不复制播放器与媒体连接。
+     */
+    internal val sharedViewModel: com.smalljelly.melob.ui.viewmodel.MeloxViewModel by lazy {
+        com.smalljelly.melob.ui.viewmodel.MeloxViewModel(this)
+    }
     internal var checkpointListening: (() -> Unit)? = null
     internal var backupRecoveryFailed = false
         private set
@@ -48,6 +56,7 @@ class MeloxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.smalljelly.melob.rear.RearScreenProjection.initialize(this)
         if (noBackupFilesDir.resolve(RESTORE_JOURNAL_DIRECTORY).isDirectory) {
             try {
                 val language = runBlocking(Dispatchers.IO) { backupRepository.recoverInterruptedRestore() }

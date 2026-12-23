@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import com.smalljelly.melob.ui.component.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.smalljelly.melob.R
+import com.smalljelly.melob.data.bili.BILI_ID_PREFIX
 import com.smalljelly.melob.data.library.displayArtistName
 import com.smalljelly.melob.model.PlaybackQueueItem
 import com.smalljelly.melob.ui.component.library.TrackArtwork
@@ -255,6 +257,87 @@ internal fun queuePlayNextPeerTranslation(
     else -> 0f
 }
 
+/** 播放列表里的展示行：普通条目单独一行；分P视频折叠成一个父条目 + 可展开/收起的子条目。 */
+internal sealed interface QueueDisplayRow {
+    data class Single(val index: Int, val item: PlaybackQueueItem) : QueueDisplayRow
+    data class GroupHeader(
+        val groupKey: String,
+        val title: String,
+        val artist: String?,
+        val firstIndex: Int,
+        val indexes: List<Int>,
+        val artwork: PlaybackQueueItem,
+        val expanded: Boolean,
+    ) : QueueDisplayRow
+    data class GroupChild(val index: Int, val item: PlaybackQueueItem) : QueueDisplayRow
+}
+
+/**
+ * 播放列表展示行：同一分P项目（相同 partGroupKey）的所有分P始终归到一个父条目下，
+ * 父条目只出现一次；[expandedGroups] 里的分组展开显示子条目，其余默认收起。
+ */
+internal fun buildQueueDisplayRows(
+    queue: List<PlaybackQueueItem>,
+    expandedGroups: Set<String>,
+): List<QueueDisplayRow> {
+    if (queue.isEmpty()) return emptyList()
+    val groupedIndexes = LinkedHashMap<String, MutableList<Int>>()
+    queue.forEachIndexed { index, item ->
+        val key = item.partGroupKey
+        if (key != null && item.partGroupTitle != null) {
+            groupedIndexes.getOrPut(key) { ArrayList() }.add(index)
+        }
+    }
+    val rows = ArrayList<QueueDisplayRow>(queue.size)
+    val emittedIndexes = HashSet<Int>()
+    queue.forEachIndexed { index, item ->
+        if (index in emittedIndexes) return@forEachIndexed
+        val key = item.partGroupKey
+        val title = item.partGroupTitle
+        val indexes = key?.let { groupedIndexes[it] }
+        if (key == null || title == null || indexes.isNullOrEmpty()) {
+            rows += QueueDisplayRow.Single(index, item)
+            return@forEachIndexed
+        }
+        emittedIndexes.addAll(indexes)
+        val firstIndex = indexes.first()
+        val firstItem = queue[firstIndex]
+        val expanded = key in expandedGroups
+        rows += QueueDisplayRow.GroupHeader(
+            groupKey = key,
+            title = title,
+            artist = firstItem.artist,
+            firstIndex = firstIndex,
+            indexes = indexes.toList(),
+            artwork = firstItem,
+            expanded = expanded,
+        )
+        if (expanded) {
+            indexes.forEach { childIndex -> rows += QueueDisplayRow.GroupChild(childIndex, queue[childIndex]) }
+        }
+    }
+    return rows
+}
+
+/** B 站视频条目对应的 aid；本地曲目返回 null。 */
+private fun biliQueueAid(item: PlaybackQueueItem): Long? {
+    if (!item.contentUri.startsWith(BILI_ID_PREFIX)) return null
+    return item.trackId?.takeIf { it > 0L }
+        ?: item.contentUri.removePrefix(BILI_ID_PREFIX).substringBefore('_').toLongOrNull()
+}
+
+private fun biliQueuePartGroupKey(item: PlaybackQueueItem): String? =
+    biliQueueAid(item)?.let { "${BILI_ID_PREFIX}parts_$it" }
+
+private fun List<QueueDisplayRow>.indexOfQueueIndex(queueIndex: Int): Int =
+    indexOfFirst { row ->
+        when (row) {
+            is QueueDisplayRow.Single -> row.index == queueIndex
+            is QueueDisplayRow.GroupChild -> row.index == queueIndex
+            is QueueDisplayRow.GroupHeader -> queueIndex in row.indexes
+        }
+    }
+
 @Composable
 internal fun QueueSheet(
     show: Boolean,
@@ -266,12 +349,17 @@ internal fun QueueSheet(
     onRemove: (Int) -> Unit,
     onClear: () -> Unit,
     onReverseQueue: () -> Unit = {},
+    biliPartCounts: Map<Long, Int> = emptyMap(),
+    onExpandPartGroup: (Int, PlaybackQueueItem) -> Unit = { _, _ -> },
+    onProbePartGroup: (PlaybackQueueItem) -> Unit = {},
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
     val queueListState = rememberLazyListState()
     var draftSlots by remember {
         mutableStateOf<List<PlaybackQueueItem>?>(null, referentialEqualityPolicy())
     }
+    // 每次调出播放列表都默认收起所有分P分组，只有用户手动展开的分组才在集合里。
+    var expandedGroups by remember { mutableStateOf(setOf<String>()) }
     val draftQueue = draftSlots ?: queue
     var dragStartIndex by remember { mutableIntStateOf(-1) }
     var draggedKey by remember { mutableStateOf<QueueSheetSlotKey?>(null) }
@@ -319,16 +407,24 @@ internal fun QueueSheet(
             playNextExitProgress.snapTo(0f)
             draggedKey = null
             dragStartIndex = -1
+            expandedGroups = emptySet()
         } else {
+            expandedGroups = emptySet()
             draftSlots = null
             withFrameNanos { }
-            if (currentIndex in queue.indices) queueListState.scrollToItem(currentIndex, currentOffset)
+            val rows = buildQueueDisplayRows(queue, expandedGroups)
+            val currentRow = rows.indexOfQueueIndex(currentIndex)
+            if (currentRow >= 0) queueListState.scrollToItem(currentRow, currentOffset)
         }
     }
     val queueListBottomPadding = WindowInsets.navigationBars
         .asPaddingValues()
         .calculateBottomPadding() + 12.dp
     val currentSlot = queue.getOrNull(currentIndex)
+    // 只有当前播放的 B 站条目才显示分P展开按钮；打开列表时顺便探测当前条目的分P数量。
+    LaunchedEffect(show, currentSlot?.mediaId) {
+        if (show) currentSlot?.let(onProbePartGroup)
+    }
     val displayedCurrentIndex = draftQueue.displayedQueueIndex(queue, currentIndex)
     val playNextExitIndex = playNextExitKey?.let { key ->
         draftQueue.indexOfSlot(key, playNextExitOrigin)
@@ -435,8 +531,19 @@ internal fun QueueSheet(
                 BottomSheetHeaderButton(
                     onClick = {
                         if (displayedCurrentIndex in draftQueue.indices) {
-                            queueCoroutineScope.launch {
-                                queueListState.animateScrollToItem(displayedCurrentIndex, currentOffset)
+                            val currentGroup = draftQueue.getOrNull(displayedCurrentIndex)?.partGroupKey
+                            val nextExpanded = if (currentGroup != null) {
+                                expandedGroups + currentGroup
+                            } else {
+                                expandedGroups
+                            }
+                            expandedGroups = nextExpanded
+                            val rows = buildQueueDisplayRows(draftQueue, nextExpanded)
+                            val rowIndex = rows.indexOfQueueIndex(displayedCurrentIndex)
+                            if (rowIndex >= 0) {
+                                queueCoroutineScope.launch {
+                                    queueListState.animateScrollToItem(rowIndex, currentOffset)
+                                }
                             }
                         }
                     },
@@ -519,6 +626,7 @@ internal fun QueueSheet(
                 )
             }
         } else {
+            val displayRows = buildQueueDisplayRows(draftQueue, expandedGroups)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -528,84 +636,131 @@ internal fun QueueSheet(
                 contentPadding = listPadding,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-                itemsIndexed(
-                    items = draftQueue,
-                    key = { _, item -> item.queueSlotKey() },
-                ) { index, item ->
-                    val slotKey = remember(item.mediaId, item.contentUri, item.sourceOrder) { item.queueSlotKey() }
-                    val isCurrent = index == displayedCurrentIndex
-                    val isPlayNextExiting = slotKey == playNextExitKey
-                    val peerExitOffsetY = playNextExitIndex?.let { movingIndex ->
-                        queuePlayNextPeerTranslation(
-                            itemIndex = index,
-                            movingIndex = movingIndex,
-                            currentIndex = displayedCurrentIndex,
-                            rowHeightPx = rowHeightPx,
-                            progress = 1f,
-                        )
-                    } ?: 0f
-                    ReorderableItem(
-                        state = queueReorderState,
-                        key = slotKey,
-                        animateItemModifier = if (playNextExitKey == null) {
-                            Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = QueuePlacement,
-                                fadeOutSpec = null,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ) { isDragging ->
-                        QueueSheetRow(
-                            item = item,
-                            highlighted = isCurrent || isDragging,
-                            showPlayNext = queueShowsPlayNextAction(index, displayedCurrentIndex, itemCount),
-                            beforeCurrent = index < displayedCurrentIndex,
-                            movingNext = playNextExitKey != null,
-                            onPlayNext = { moveNext.value(index, slotKey) },
-                            onRemove = { onRemove(index) },
-                            onSelect = {
-                                onJumpTo(index)
-                                onDismiss()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .longPressDraggableHandle(
-                                    enabled = playNextExitKey == null,
-                                    onDragStarted = {
-                                        hapticFeedback.performHapticFeedback(
-                                            HapticFeedbackType.LongPress,
-                                        )
-                                        draggedKey = slotKey
-                                        dragStartIndex = activeSlots().indexOfSlot(slotKey, index)
-                                    },
-                                    onDragStopped = { finishDraggedItem(slotKey) },
-                                )
-                                .then(
-                                    when {
-                                        isPlayNextExiting -> Modifier
-                                            .zIndex(1f)
-                                            .graphicsLayer {
-                                                val progress = playNextExitProgress.value
-                                                translationY = playNextExitTranslationY * progress
-                                                alpha = queueOffscreenExitAlpha(
-                                                    itemIndex = index,
-                                                    currentIndex = displayedCurrentIndex,
-                                                    itemOffsetPx = playNextExitItemOffsetPx,
-                                                    itemSizePx = playNextExitItemSizePx,
-                                                    translationY = translationY,
-                                                    viewportStartPx = playNextExitViewportStartPx,
-                                                    viewportEndPx = playNextExitViewportEndPx,
-                                                )
-                                            }
-                                        peerExitOffsetY != 0f -> Modifier.graphicsLayer {
-                                            translationY = peerExitOffsetY * playNextExitProgress.value
-                                        }
-                                        else -> Modifier
+                items(
+                    items = displayRows,
+                    key = { row ->
+                        when (row) {
+                            is QueueDisplayRow.Single -> row.item.queueSlotKey()
+                            is QueueDisplayRow.GroupChild -> row.item.queueSlotKey()
+                            is QueueDisplayRow.GroupHeader ->
+                                "queue-group:${row.groupKey}"
+                        }
+                    },
+                ) { row ->
+                    when (row) {
+                        is QueueDisplayRow.GroupHeader -> {
+                            val containsCurrent = displayedCurrentIndex in row.indexes
+                            QueueGroupHeaderRow(
+                                title = row.title,
+                                artist = row.artist,
+                                partCount = row.indexes.size,
+                                artwork = row.artwork,
+                                expanded = row.expanded,
+                                highlighted = containsCurrent,
+                                showExpand = containsCurrent,
+                                onToggle = {
+                                    expandedGroups = if (row.groupKey in expandedGroups) {
+                                        expandedGroups - row.groupKey
+                                    } else {
+                                        expandedGroups + row.groupKey
                                     }
-                                ),
-                        )
+                                },
+                            )
+                        }
+                        is QueueDisplayRow.Single, is QueueDisplayRow.GroupChild -> {
+                            val index = if (row is QueueDisplayRow.Single) row.index else (row as QueueDisplayRow.GroupChild).index
+                            val item = if (row is QueueDisplayRow.Single) row.item else (row as QueueDisplayRow.GroupChild).item
+                            val isGroupChild = row is QueueDisplayRow.GroupChild
+                            val slotKey = remember(item.mediaId, item.contentUri, item.sourceOrder) { item.queueSlotKey() }
+                            val isCurrent = index == displayedCurrentIndex
+                            val isPlayNextExiting = slotKey == playNextExitKey
+                            val peerExitOffsetY = playNextExitIndex?.let { movingIndex ->
+                                queuePlayNextPeerTranslation(
+                                    itemIndex = index,
+                                    movingIndex = movingIndex,
+                                    currentIndex = displayedCurrentIndex,
+                                    rowHeightPx = rowHeightPx,
+                                    progress = 1f,
+                                )
+                            } ?: 0f
+                            ReorderableItem(
+                                state = queueReorderState,
+                                key = slotKey,
+                                animateItemModifier = if (playNextExitKey == null) {
+                                    Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = QueuePlacement,
+                                        fadeOutSpec = null,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ) { isDragging ->
+                                val itemAid = if (isGroupChild) null else biliQueueAid(item)
+                                // 只有当前播放的条目才显示展开按钮；其余条目不显示，
+                                // 点击切换到该条目成为当前项后再按需探测并显示。
+                                val showExpand = isCurrent && itemAid != null &&
+                                    (biliPartCounts[itemAid] ?: 0) > 1
+                                QueueSheetRow(
+                                    item = item,
+                                    highlighted = isCurrent || isDragging,
+                                    showPlayNext = queueShowsPlayNextAction(index, displayedCurrentIndex, itemCount),
+                                    beforeCurrent = index < displayedCurrentIndex,
+                                    movingNext = playNextExitKey != null,
+                                    indent = if (isGroupChild) 28.dp else 0.dp,
+                                    showExpand = showExpand,
+                                    onExpand = {
+                                        biliQueuePartGroupKey(item)?.let { groupKey ->
+                                            expandedGroups = expandedGroups + groupKey
+                                        }
+                                        onExpandPartGroup(index, item)
+                                    },
+                                    onPlayNext = { moveNext.value(index, slotKey) },
+                                    onRemove = { onRemove(index) },
+                                    onSelect = {
+                                        if (!isGroupChild) onProbePartGroup(item)
+                                        onJumpTo(index)
+                                        // 点击后保持播放列表打开，方便继续切换/展开分P。
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .longPressDraggableHandle(
+                                            enabled = !isGroupChild && playNextExitKey == null,
+                                            onDragStarted = {
+                                                hapticFeedback.performHapticFeedback(
+                                                    HapticFeedbackType.LongPress,
+                                                )
+                                                draggedKey = slotKey
+                                                dragStartIndex = activeSlots().indexOfSlot(slotKey, index)
+                                            },
+                                            onDragStopped = { finishDraggedItem(slotKey) },
+                                        )
+                                        .then(
+                                            when {
+                                                isPlayNextExiting -> Modifier
+                                                    .zIndex(1f)
+                                                    .graphicsLayer {
+                                                        val progress = playNextExitProgress.value
+                                                        translationY = playNextExitTranslationY * progress
+                                                        alpha = queueOffscreenExitAlpha(
+                                                            itemIndex = index,
+                                                            currentIndex = displayedCurrentIndex,
+                                                            itemOffsetPx = playNextExitItemOffsetPx,
+                                                            itemSizePx = playNextExitItemSizePx,
+                                                            translationY = translationY,
+                                                            viewportStartPx = playNextExitViewportStartPx,
+                                                            viewportEndPx = playNextExitViewportEndPx,
+                                                        )
+                                                    }
+                                                peerExitOffsetY != 0f -> Modifier.graphicsLayer {
+                                                    translationY = peerExitOffsetY * playNextExitProgress.value
+                                                }
+                                                else -> Modifier
+                                            }
+                                        ),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -634,12 +789,84 @@ internal fun QueueSheet(
 }
 
 @Composable
+private fun QueueGroupHeaderRow(
+    title: String,
+    artist: String?,
+    partCount: Int,
+    artwork: PlaybackQueueItem,
+    expanded: Boolean,
+    highlighted: Boolean,
+    showExpand: Boolean,
+    onToggle: () -> Unit,
+) {
+    BasicComponent(
+        modifier = Modifier.fillMaxWidth(),
+        holdDownState = highlighted,
+        insideMargin = QueueRowPadding,
+        onClick = onToggle,
+        startAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TrackArtwork(
+                    contentUri = artwork.contentUri,
+                    dateModifiedEpochSeconds = artwork.dateModifiedEpochSeconds,
+                    fileSizeBytes = artwork.fileSizeBytes,
+                    size = QueueArtworkSize,
+                    cornerRadius = QueueArtworkCornerRadius,
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+        },
+        endActions = {
+            // 与普通条目一致：只有当前正在播放的分组才显示展开/收起按钮。
+            if (showExpand) {
+                Icon(
+                    imageVector = if (expanded) {
+                        MiuixIcons.Symbol.ExpandLess.toImageVector()
+                    } else {
+                        MiuixIcons.Symbol.ExpandMore1.toImageVector()
+                    },
+                    contentDescription = if (expanded) "收起分P" else "展开分P",
+                    modifier = Modifier.size(24.dp).padding(end = 4.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.headline2,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = buildString {
+                append("$partCount 个分P")
+                val name = displayArtistName(artist)
+                if (!name.isNullOrBlank()) append(" · $name")
+            }
+            Text(
+                text = subtitle,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun QueueSheetRow(
     item: PlaybackQueueItem,
     highlighted: Boolean,
     showPlayNext: Boolean,
     beforeCurrent: Boolean,
     movingNext: Boolean,
+    indent: Dp = 0.dp,
+    showExpand: Boolean = false,
+    onExpand: () -> Unit = {},
     onPlayNext: () -> Unit,
     onRemove: () -> Unit,
     onSelect: () -> Unit,
@@ -652,6 +879,7 @@ private fun QueueSheetRow(
         onClick = onSelect,
         startAction = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (indent > 0.dp) Spacer(Modifier.width(indent))
                 TrackArtwork(
                     contentUri = item.contentUri,
                     dateModifiedEpochSeconds = item.dateModifiedEpochSeconds,
@@ -663,6 +891,21 @@ private fun QueueSheetRow(
             }
         },
         endActions = {
+            if (showExpand) {
+                IconButton(
+                    onClick = onExpand,
+                    minWidth = 36.dp,
+                    minHeight = 36.dp,
+                    glassEnabled = false,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.ExpandMore1.toImageVector(),
+                        contentDescription = "展开分P",
+                        modifier = Modifier.size(22.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
             AnimatedVisibility(visible = showPlayNext, enter = QueueActionEnter, exit = QueueActionExit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(

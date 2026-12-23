@@ -436,6 +436,7 @@ internal fun QueueSheetHost(
     val currentIndex by remember(playback) {
         derivedStateOf(structuralEqualityPolicy()) { playback.value.currentIndex }
     }
+    val biliPartCounts by viewModel.biliPartCounts.collectAsStateWithLifecycle()
     QueueSheet(
         show = show,
         queue = queue,
@@ -446,5 +447,8 @@ internal fun QueueSheetHost(
         onRemove = viewModel::removeQueueItem,
         onClear = viewModel::clearQueue,
         onReverseQueue = viewModel::reverseQueue,
+        biliPartCounts = biliPartCounts,
+        onExpandPartGroup = viewModel::expandBiliQueueItem,
+        onProbePartGroup = viewModel::probeBiliQueueItem,
     )
 }

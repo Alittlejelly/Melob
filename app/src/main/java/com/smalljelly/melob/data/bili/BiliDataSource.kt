@@ -107,6 +107,8 @@ private const val PAGE_SIZE = 30
 
 class BiliRepository(context: Context) {
     val cookieStore = BiliCookieStore(context.applicationContext)
+    /** aid -> 展开后的分 P 列表（单 P / 无分 P 缓存为空列表），避免同一视频反复请求详情。 */
+    private val videoPartsCache = java.util.concurrent.ConcurrentHashMap<Long, List<BiliTrack>>()
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -140,6 +142,10 @@ class BiliRepository(context: Context) {
         .build()
     private val api = Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(client)
         .addConverterFactory(GsonConverterFactory.create()).build().create(BiliApi::class.java)
+
+    private companion object {
+        const val SEASON_PAGE_SIZE = 30
+    }
 
     suspend fun account(): BiliAccount? {
         val cached = cookieStore.cachedAccount() ?: return null
@@ -358,6 +364,7 @@ class BiliRepository(context: Context) {
                         cover = item.pic?.let { secureBiliUrl(it) }.orEmpty(),
                         durationMs = parseBiliDurationText(item.duration),
                         playCount = item.play,
+                        uploaderMid = item.mid,
                         publishedAtEpochSeconds = item.pubdate,
                     )
                 }
@@ -441,6 +448,40 @@ private fun parseBiliDurationText(text: String?): Long {
         val response = api.viewByAid(aid)
         check(response.code == 0 && response.data != null) { response.message ?: "B站视频信息读取失败 (${response.code})" }
         response.data.asTrack()
+    }
+
+    /**
+     * 返回多 P 视频的全部分 P（每个分 P 都是一条独立可播放的 [BiliTrack]，标题带 P 序号）；
+     * 单 P 视频、无分 P 或接口异常时返回空列表。结果按 aid 缓存。
+     */
+    suspend fun videoParts(aid: Long, bvid: String): List<BiliTrack> = withContext(Dispatchers.IO) {
+        if (aid <= 0L && bvid.isBlank()) return@withContext emptyList()
+        if (aid > 0L) videoPartsCache[aid]?.let { return@withContext it }
+        val response = if (bvid.isNotBlank()) api.view(bvid) else api.viewByAid(aid)
+        check(response.code == 0 && response.data != null) { response.message ?: "B站视频信息读取失败 (${response.code})" }
+        val data = response.data!!
+        val pages = data.pages.orEmpty().filter { it.cid > 0L }.sortedBy { it.page }
+        val parts = if (pages.size <= 1) {
+            emptyList()
+        } else {
+            val base = data.asTrack()
+            pages.mapIndexed { index, page ->
+                val pageNo = page.page.takeIf { it > 0 } ?: (index + 1)
+                val partName = page.part?.trim().orEmpty()
+                val label = when {
+                    partName.isEmpty() || partName == pageNo.toString() -> "P$pageNo"
+                    else -> "P$pageNo · $partName"
+                }
+                base.copy(
+                    cid = page.cid,
+                    title = label,
+                    videoTitle = base.title,
+                    durationMs = if (page.duration > 0) page.duration * 1000L else base.durationMs,
+                )
+            }
+        }
+        if (aid > 0L) videoPartsCache[aid] = parts
+        parts
     }
 
     suspend fun resolveAudio(aid: Long, bvid: String, cid: Long): BiliAudioStream = withContext(Dispatchers.IO) {
@@ -575,6 +616,52 @@ private fun parseBiliDurationText(text: String?): Long {
             // medialist 不给翻页，一次给完。
             hasMore = false,
             fullList = false,
+        )
+    }
+
+    /** UP 主合集（season）分组；接口异常时返回空列表（主页仍显示「视频」）。 */
+    suspend fun spaceSeasons(mid: Long): List<BiliUploaderCollection> = withContext(Dispatchers.IO) {
+        if (mid <= 0L) return@withContext emptyList()
+        runCatching {
+            val response = api.spaceSeasons(mid)
+            if (response.code != 0) return@runCatching emptyList()
+            response.data?.itemsLists?.seasonsList.orEmpty().mapNotNull { entry ->
+                val meta = entry.meta ?: return@mapNotNull null
+                // B 站 meta.name 形如「合集·xxx」，meta.title 才是 UP 主设定的合集名。
+                val name = meta.title?.takeIf { it.isNotBlank() }
+                    ?: meta.name?.removePrefix("合集·")?.removePrefix("合集：")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                if (meta.seasonId <= 0L) null else BiliUploaderCollection(meta.seasonId, name.decodeBiliText(), meta.total)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** 某个合集内的视频分页（page_size = 30），字段与投稿列表一致。 */
+    suspend fun spaceSeasonArchives(
+        mid: Long,
+        seasonId: Long,
+        page: Int,
+        uploaderName: String? = null,
+    ): BiliUploaderPage = withContext(Dispatchers.IO) {
+        if (mid <= 0L || seasonId <= 0L) error("无效的合集")
+        val response = api.spaceSeasonArchives(mid = mid, seasonId = seasonId, pageNum = page)
+        check(response.code == 0 && response.data != null) {
+            response.message ?: "合集加载失败 (${response.code})"
+        }
+        val data = response.data!!
+        val tracks = data.archives.orEmpty().mapNotNull { archive ->
+            val track = archive.asTrack() ?: return@mapNotNull null
+            track.copy(
+                uploader = track.uploader.ifBlank { uploaderName.orEmpty() },
+                uploaderMid = track.uploaderMid.takeIf { it > 0L } ?: mid,
+            )
+        }
+        val total = data.page?.total?.takeIf { it > 0 } ?: tracks.size
+        BiliUploaderPage(
+            tracks = tracks,
+            totalCount = total,
+            hasMore = page * SEASON_PAGE_SIZE < total,
+            fullList = true,
         )
     }
 

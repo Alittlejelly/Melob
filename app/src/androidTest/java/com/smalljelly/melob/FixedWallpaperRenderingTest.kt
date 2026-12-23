@@ -70,6 +70,7 @@ import com.smalljelly.melob.ui.component.TrackRootOverlayBackdrop
 import com.smalljelly.melob.ui.component.captureRootOverlayBackdrop
 import com.smalljelly.melob.ui.component.miuixBarColor
 import com.smalljelly.melob.ui.component.rememberBlurBackdrop
+import com.smalljelly.melob.ui.component.rootPageContainerColor
 import com.smalljelly.melob.ui.component.playlist.PlaylistGridItem
 import com.smalljelly.melob.ui.theme.MeloxTheme
 import com.smalljelly.melob.ui.screen.settings.AboutScreen

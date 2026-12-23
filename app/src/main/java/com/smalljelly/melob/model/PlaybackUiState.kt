@@ -32,6 +32,10 @@ data class PlaybackQueueItem(
     val artworkUri: String? = null,
     /** Bilibili UP 主 mid；持久化后重开应用也能从播放页跳进 UP 主主页。 */
     val uploaderMid: Long? = null,
+    /** 分P分组键：同一视频的分P共享同一个值；普通曲目为 null。 */
+    val partGroupKey: String? = null,
+    /** 分P所属视频的总标题；用于在播放列表里作为可展开/收起的父条目标题。 */
+    val partGroupTitle: String? = null,
 )
 
 internal fun PlaybackQueueItem.withTrackMetadata(track: MusicTrack): PlaybackQueueItem {

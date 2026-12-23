@@ -42,6 +42,7 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenListeningStatistics: () -> Unit,
     onOpenBiliAccount: () -> Unit = {},
+    onOpenRearScreen: () -> Unit = {},
     scrollBehavior: ScrollBehavior,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -113,6 +114,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_playback_behavior_title),
                     onClick = onOpenPlaybackBehavior,
                 )
+                if (remember { com.smalljelly.melob.rear.RearScreenDeviceSupport.isSupported() }) {
+                    ArrowPreference(
+                        title = stringResource(R.string.settings_rear_screen_title),
+                        summary = stringResource(R.string.settings_rear_screen_summary),
+                        onClick = onOpenRearScreen,
+                    )
+                }
             }
         }
         item(key = "other_title") {

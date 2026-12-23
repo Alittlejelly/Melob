@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,7 +60,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Hosts the single Compose hierarchy for the player. */
 class MainActivity : AppCompatActivity() {
-    private val viewModel: MeloxViewModel by viewModels()
+    // 与背屏 Activity 共用进程级单例，保证两边看到同一份播放状态。
+    private val viewModel: MeloxViewModel
+        get() = (application as MeloxApplication).sharedViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

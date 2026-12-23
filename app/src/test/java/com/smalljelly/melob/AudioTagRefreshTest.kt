@@ -8,6 +8,7 @@ import com.smalljelly.melob.model.PlaybackQueueItem
 import com.smalljelly.melob.model.PlaybackMetadataProjection
 import com.smalljelly.melob.model.PlaybackUiState
 import com.smalljelly.melob.model.withTrackMetadata
+import com.smalljelly.melob.model.withoutPosition
 import org.junit.Assert.*
 import org.junit.Test
 

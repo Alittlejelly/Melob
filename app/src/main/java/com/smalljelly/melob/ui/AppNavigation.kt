@@ -35,6 +35,7 @@ internal enum class AppRoute {
     ROOT,
     LISTENING_STATISTICS,
     PLAYBACK_BEHAVIOR,
+    REAR_SCREEN,
     AUDIO_OUTPUT,
     EQUALIZER,
     THEME_SETTINGS,
@@ -121,6 +122,7 @@ internal fun sidebarShortcutPrimaryPage(route: AppRoute?): Int? = when (route) {
 internal fun isSettingsSecondaryRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.LISTENING_STATISTICS,
     AppRoute.PLAYBACK_BEHAVIOR,
+    AppRoute.REAR_SCREEN,
     AppRoute.AUDIO_OUTPUT,
     AppRoute.EQUALIZER,
     AppRoute.THEME_SETTINGS,

@@ -3,6 +3,7 @@ package com.smalljelly.melob.ui
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -188,6 +189,7 @@ import com.smalljelly.melob.ui.component.playback.rememberDynamicFlowBackgroundS
 import com.smalljelly.melob.ui.component.playback.rememberPlaybackArtworkResource
 import com.smalljelly.melob.ui.component.playback.rememberPlayerSheetTransitionState
 import com.smalljelly.melob.ui.navigation.PredictiveNavDisplay
+import com.smalljelly.melob.ui.navigation.LocalPlayerOverlayMounted
 import com.smalljelly.melob.data.library.sortAlbums
 import com.smalljelly.melob.data.library.sortArtists
 import com.smalljelly.melob.data.library.sortFolders
@@ -225,6 +227,7 @@ import com.smalljelly.melob.ui.screen.settings.SettingsScreen
 import com.smalljelly.melob.ui.screen.settings.ListeningStatisticsScreen
 import com.smalljelly.melob.ui.screen.settings.AboutScreen
 import com.smalljelly.melob.ui.screen.settings.PlaybackBehaviorScreen
+import com.smalljelly.melob.ui.screen.settings.RearScreenSettingsScreen
 import com.smalljelly.melob.ui.screen.settings.AudioOutputScreen
 import com.smalljelly.melob.ui.screen.playback.EqualizerScreen
 import com.smalljelly.melob.ui.screen.settings.SponsorScreen
@@ -318,6 +321,8 @@ fun MeloxApp(
     val biliUploaderLoading by viewModel.biliUploaderLoading.collectAsStateWithLifecycle()
     val biliUploaderLoadingMore by viewModel.biliUploaderLoadingMore.collectAsStateWithLifecycle()
     val biliUploaderError by viewModel.biliUploaderError.collectAsStateWithLifecycle()
+    val biliUploaderCollections by viewModel.biliUploaderCollections.collectAsStateWithLifecycle()
+    val selectedBiliCollectionId by viewModel.selectedBiliCollectionId.collectAsStateWithLifecycle()
     val biliBusy by viewModel.biliBusy.collectAsStateWithLifecycle()
     val biliQr by viewModel.biliQr.collectAsStateWithLifecycle()
     val biliQrStatus by viewModel.biliQrStatus.collectAsStateWithLifecycle()
@@ -460,6 +465,12 @@ fun MeloxApp(
     val songSearchQuery = rememberTextFieldState()
     var songSearchVisible by rememberSaveable { mutableStateOf(false) }
     var songSearchFocused by remember { mutableStateOf(false) }
+    // 从搜索页打开全屏播放器时记下搜索状态，退出播放器后恢复原搜索页。
+    var searchBeforePlayer by remember { mutableStateOf(false) }
+    var searchTextBeforePlayer by remember { mutableStateOf("") }
+    // 从搜索页进 UP 主主页时，根页面会被卸载重建；返回首帧先禁用搜索覆盖层的清空逻辑，
+    // 保住原来的查询词与结果，下一帧再恢复返回处理。
+    var holdSearchQueryOnReturn by remember { mutableStateOf(false) }
     var biliAccountSheet by remember { mutableStateOf(BiliAccountSheetMode.HIDDEN) }
     var biliSearchMode by rememberSaveable { mutableStateOf(true) }
     var selectedSongUris by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -536,6 +547,13 @@ fun MeloxApp(
     LaunchedEffect(currentRoute) {
         if (currentRoute == AppRoute.INTERFACE_STYLE) currentRoute = AppRoute.THEME_SETTINGS
         if (currentRoute == AppRoute.BACKUP) currentRoute = AppRoute.ROOT
+        if (currentRoute == AppRoute.ROOT && holdSearchQueryOnReturn) {
+            // 等返回搜索页的首帧完成组合（跳过 GlassSearchOverlay 的清空查询词）后再恢复返回处理。
+            withFrameNanos { }
+            holdSearchQueryOnReturn = false
+        } else if (currentRoute != AppRoute.BILI_UPLOADER && currentRoute != AppRoute.ROOT) {
+            holdSearchQueryOnReturn = false
+        }
     }
     var standaloneLibraryParent by rememberSaveable { mutableStateOf(AppRoute.ROOT) }
     var sidebarEntryRoute by rememberSaveable { mutableStateOf<AppRoute?>(null) }
@@ -719,10 +737,25 @@ fun MeloxApp(
     }
     LaunchedEffect(playerMounted) {
         if (playerMounted) {
+            searchBeforePlayer = songSearchVisible
+            searchTextBeforePlayer = songSearchQuery.text.toString()
             songSearchFocused = false
             secondarySearchFocused.forEach { it.value = false }
             focusManager.clearFocus(force = true)
             softwareKeyboardController?.hide()
+        } else if (searchBeforePlayer) {
+            // 退出播放器后回到原来的搜索页：保留查询词和结果，不再回到首页。
+            searchBeforePlayer = false
+            songSearchVisible = true
+            songSearchFocused = false
+            if (searchTextBeforePlayer.isNotBlank() &&
+                songSearchQuery.text.toString() != searchTextBeforePlayer
+            ) {
+                songSearchQuery.setTextAndPlaceCursorAtEnd(searchTextBeforePlayer)
+            }
+            if (searchTextBeforePlayer.isNotBlank()) {
+                viewModel.searchBiliMusic(searchTextBeforePlayer)
+            }
         }
     }
     var previousRootPage by remember { mutableIntStateOf(playerPagerState.selectedPage) }
@@ -958,8 +991,13 @@ fun MeloxApp(
                 // UP 主页期间把它降为 embedded（静态、不拦返回）并压到路由内容之下，
                 // 二级页因此保持挂载、滚动位置和展开进度都不丢，
                 // 返回时直接露出来，不会再重播一遍展开动画。
-                // 从搜索结果点名字进入时，先收起搜索面板，返回后不再自动展开。
-                if (songSearchVisible) songSearchVisible = false
+                // 从搜索结果点名字进入时保留搜索面板与查询词，只收起焦点/键盘；
+                // 返回时回到原来的搜索页（结果列表原样保留），而不是退回首页。
+                if (songSearchVisible) {
+                    holdSearchQueryOnReturn = true
+                    songSearchFocused = false
+                    dismissLibrarySearchFocus()
+                }
                 viewModel.openBiliUploader(mid)
                 currentRoute = AppRoute.BILI_UPLOADER
             }
@@ -1411,6 +1449,9 @@ fun MeloxApp(
                         queryState = songSearchQuery,
                         label = "搜索哔哩哔哩全站",
                         onFocusedChange = { songSearchFocused = it },
+                        // 全屏播放器盖在上面时搜索覆盖层必须让出系统返回，否则返回会先收起搜索页；
+                        // holdSearchQueryOnReturn 用于从 UP 主页返回时跳过首帧清空查询词。
+                        backEnabled = !playerMounted && !holdSearchQueryOnReturn,
                         onVisibleChange = { visible ->
                             songSearchVisible = visible
                             if (!visible) songSearchFocused = false
@@ -1478,7 +1519,6 @@ fun MeloxApp(
                         LaunchedEffect(Unit) { viewModel.loadBiliHomeFeed() }
                         LaunchedEffect(searchQuery) {
                             if (searchQuery != null) {
-                                kotlinx.coroutines.delay(350L)
                                 viewModel.searchBiliMusic(searchQuery)
                             }
                         }
@@ -1536,7 +1576,6 @@ fun MeloxApp(
                         val librarySearchQuery = LocalGlassSearchQuery.current
                         LaunchedEffect(librarySearchQuery) {
                             if (librarySearchQuery != null) {
-                                kotlinx.coroutines.delay(350L)
                                 viewModel.searchBiliMusic(librarySearchQuery)
                             }
                         }
@@ -1605,7 +1644,6 @@ fun MeloxApp(
                         val settingsSearchQuery = LocalGlassSearchQuery.current
                         LaunchedEffect(settingsSearchQuery) {
                             if (settingsSearchQuery != null) {
-                                kotlinx.coroutines.delay(350L)
                                 viewModel.searchBiliMusic(settingsSearchQuery)
                             }
                         }
@@ -1635,6 +1673,7 @@ fun MeloxApp(
                             },
                             onOpenAbout = { currentRoute = AppRoute.ABOUT },
                             onOpenPlaybackBehavior = { currentRoute = AppRoute.PLAYBACK_BEHAVIOR },
+                            onOpenRearScreen = { currentRoute = AppRoute.REAR_SCREEN },
                             onOpenAudioOutput = { currentRoute = AppRoute.AUDIO_OUTPUT },
                             onOpenListeningStatistics = {
                                 currentRoute = AppRoute.LISTENING_STATISTICS
@@ -2359,6 +2398,14 @@ fun MeloxApp(
                                                             },
                                                         )
 
+                                                    AppRoute.REAR_SCREEN ->
+                                                        RearScreenSettingsScreen(
+                                                            bottomContentPadding = routeBottomPadding,
+                                                            listState = rememberLazyListState(),
+                                                            scrollBehavior = MiuixScrollBehavior(),
+                                                            onBack = navigateBack,
+                                                        )
+
                                                     AppRoute.LYRICS_INTERFACE -> {
                                                         val currentLyrics by viewModel.lyricsState.collectAsStateWithLifecycle()
                                                         LyricsInterfaceSettingsScreen(
@@ -2915,6 +2962,9 @@ fun MeloxApp(
                                     loading = biliUploaderLoading,
                                     loadingMore = biliUploaderLoadingMore,
                                     error = biliUploaderError,
+                                    collections = biliUploaderCollections,
+                                    selectedCollectionId = selectedBiliCollectionId,
+                                    onSelectCollection = viewModel::selectBiliUploaderCollection,
                                     outerPadding = PaddingValues(
                                         bottom = outerPadding.calculateBottomPadding(),
                                     ),
@@ -2928,7 +2978,13 @@ fun MeloxApp(
                         }
                     }
                     val retainedScaffoldContent = com.smalljelly.melob.ui.navigation.rememberNavigationHostContent(pageScaffoldContent)
-                    retainedScaffoldContent()
+                    // 播放器盖在页面上时，页面内的搜索覆盖层等返回处理器必须让出系统返回，
+                    // 否则第一次返回会关掉播放器底下的搜索页（看起来没反应），第二次才关播放器。
+                    CompositionLocalProvider(
+                        LocalPlayerOverlayMounted provides playerTransition.isMounted,
+                    ) {
+                        retainedScaffoldContent()
+                    }
                     // 哔哩哔哩账号 / 登录面板：Miuix 的窗口级 WindowBottomSheet，
                     // 不占路由，盖在页面与 mini 播放器之上，关闭后回到原页面。
                     BiliAccountSheet(

@@ -268,19 +268,6 @@ private fun AboutContent(
                                 },
                             )
                             ArrowPreference(
-                                title = stringResource(R.string.about_join_group_title),
-                                endActions = {
-                                    Text(
-                                        text = stringResource(R.string.about_telegram_label),
-                                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                    )
-                                },
-                                onClick = {
-                                    uriHandler.openUri(TELEGRAM_URL)
-                                },
-                            )
-                            ArrowPreference(
                                 title = stringResource(R.string.about_sponsor_title),
                                 onClick = onOpenSponsor,
                             )
@@ -315,6 +302,34 @@ private fun AboutContent(
                                     uriHandler.openUri(NEXIO_REPO_URL)
                                 },
                             )
+                            ArrowPreference(
+                                title = stringResource(R.string.about_thanks_sennagi),
+                                summary = SENNAGI_LABEL,
+                                endActions = {
+                                    Text(
+                                        text = stringResource(R.string.about_coolapk_label),
+                                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    )
+                                },
+                                onClick = {
+                                    uriHandler.openUri(SENNAGI_URL)
+                                },
+                            )
+                            ArrowPreference(
+                                title = stringResource(R.string.about_thanks_rearcharge),
+                                summary = REARCHARGE_REPO_LABEL,
+                                endActions = {
+                                    Text(
+                                        text = stringResource(R.string.about_github_label),
+                                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    )
+                                },
+                                onClick = {
+                                    uriHandler.openUri(REARCHARGE_REPO_URL)
+                                },
+                            )
                         }
                     }
                 }
@@ -323,12 +338,15 @@ private fun AboutContent(
     }
 }
 
-private const val PROJECT_URL = "https://github.com/Inefy-03/Melox"
-private const val TELEGRAM_URL = "https://t.me/MeloxPlayerUpdate"
-private const val MELOX_REPO_URL = "https://github.com/Inefy-03/Melox"
+private const val PROJECT_URL = "https://github.com/Alittlejelly/Melob"
+private const val MELOX_REPO_URL = "https://github.com/Alittlejelly/Melob"
 private const val NEXIO_REPO_URL = "https://github.com/HaoZai000/NexioUI"
-private const val MELOX_REPO_LABEL = "github.com/Inefy-03/Melox"
+private const val MELOX_REPO_LABEL = "github.com/Alittlejelly/Melob"
 private const val NEXIO_REPO_LABEL = "github.com/HaoZai000/NexioUI"
+private const val SENNAGI_URL = "https://www.coolapk.com/u/2384534"
+private const val SENNAGI_LABEL = "coolapk.com/u/2384534"
+private const val REARCHARGE_REPO_URL = "https://github.com/NiToot/RearCharge"
+private const val REARCHARGE_REPO_LABEL = "github.com/NiToot/RearCharge"
 
 @Composable
 private fun AboutHeader(

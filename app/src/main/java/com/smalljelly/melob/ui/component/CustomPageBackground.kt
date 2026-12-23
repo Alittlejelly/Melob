@@ -55,8 +55,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.smalljelly.melob.R
+import com.smalljelly.melob.ui.navigation.LocalPlayerOverlayMounted
 import com.smalljelly.melob.ui.navigation.LocalWindowBackDispatcherOwner
 import top.yukonga.miuix.kmp.upstream.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.upstream.glass.GlassSearchOverlayDefaults
@@ -391,7 +394,23 @@ internal fun PageScaffold(
                         PageWallpaper(image, dimAlpha, fixedWallpaper, Modifier.matchParentSize().then(layer))
                     }
                 } else null
-                val backOwner = LocalWindowBackDispatcherOwner.current ?: LocalNavigationEventDispatcherOwner.current
+                val playerOverlayMounted = LocalPlayerOverlayMounted.current
+                // 全屏播放器在最上层时，搜索覆盖层的 NavigationBackHandler 必须失效，
+                // 否则系统返回会先被它吃掉去关闭搜索页（播放器底下那一层），播放器反而没关。
+                val inactiveBackOwner = remember {
+                    object : NavigationEventDispatcherOwner {
+                        override val navigationEventDispatcher =
+                            NavigationEventDispatcher().also { it.isEnabled = false }
+                    }
+                }
+                DisposableEffect(inactiveBackOwner) {
+                    onDispose { inactiveBackOwner.navigationEventDispatcher.dispose() }
+                }
+                val backOwner = if (playerOverlayMounted) {
+                    inactiveBackOwner
+                } else {
+                    LocalWindowBackDispatcherOwner.current ?: LocalNavigationEventDispatcherOwner.current
+                }
                 DisposableEffect(searchPage) {
                     onDispose {
                         searchPage.transitionActive = false

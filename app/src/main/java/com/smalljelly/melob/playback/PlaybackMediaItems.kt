@@ -24,6 +24,8 @@ private const val EXTRA_DATE_MODIFIED = "com.smalljelly.melob.DATE_MODIFIED"
 private const val EXTRA_FILE_SIZE = "com.smalljelly.melob.FILE_SIZE"
 private const val EXTRA_SOURCE_ORDER = "com.smalljelly.melob.SOURCE_ORDER"
 private const val EXTRA_PLAYBACK_MODE = "com.smalljelly.melob.PLAYBACK_MODE"
+const val EXTRA_PART_GROUP_KEY = "com.smalljelly.melob.PART_GROUP_KEY"
+const val EXTRA_PART_GROUP_TITLE = "com.smalljelly.melob.PART_GROUP_TITLE"
 
 internal fun PlaybackQueueItem.withPlaybackMode(mode: PlaybackMode): PlaybackQueueItem =
     if (mode == playbackMode) this else copy(playbackMode = mode)
@@ -160,6 +162,8 @@ internal fun PlaybackQueueItem.toMediaItem(): MediaItem {
         putInt(EXTRA_PLAYBACK_MODE, playbackMode.ordinal)
         // UP 主 mid 跟着 MediaItem 走，队列反投影时才能还原（播放页点名字要它）。
         uploaderMid?.takeIf { it > 0L }?.let { putLong(BILI_EXTRA_UPLOADER_MID, it) }
+        partGroupKey?.let { putString(EXTRA_PART_GROUP_KEY, it) }
+        partGroupTitle?.let { putString(EXTRA_PART_GROUP_TITLE, it) }
     }
     // Streamed Bilibili items keep their cover address on the metadata so both the notification
     // artwork download and the restored queue projection can find it.
@@ -209,5 +213,7 @@ internal fun MediaItem.toPlaybackQueueItem(mode: PlaybackMode? = null): Playback
         },
         artworkUri = artwork?.takeIf { it.startsWith("http") },
         uploaderMid = uploaderMid,
+        partGroupKey = extras?.getString(EXTRA_PART_GROUP_KEY),
+        partGroupTitle = extras?.getString(EXTRA_PART_GROUP_TITLE),
     )
 }

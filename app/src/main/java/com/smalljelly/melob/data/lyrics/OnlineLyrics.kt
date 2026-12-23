@@ -359,8 +359,15 @@ internal object OnlineLyrics {
         }.getOrNull()
             ?: return null
         if (content.isBlank()) return null
-        val decoded = runCatching { String(Base64.getDecoder().decode(content.trim()), Charsets.UTF_8) }.getOrNull()
-            ?: return null
+        // 酷狗返回的 LRC 相当一部分带 UTF-8 BOM（EF BB BF），解码后是开头的 \uFEFF；
+        // 另外 base64 里偶尔夹换行，用 MIME 解码器容忍空白。BOM 不去掉的话下面的
+        // startsWith("[") 判断会误判成「没有时间轴」，表现为酷狗歌词源解析失败。
+        val decoded = runCatching {
+            String(Base64.getMimeDecoder().decode(content), Charsets.UTF_8)
+                .trim()
+                .removePrefix("\uFEFF")
+                .trim()
+        }.getOrNull() ?: return null
         return decoded.takeIf(::looksLikeTimedLyrics)
     }
 
@@ -421,7 +428,8 @@ internal object OnlineLyrics {
 
     /** 只接受带时间轴的歌词，"纯音乐，请欣赏"之类的占位文本直接丢弃。 */
     private fun looksLikeTimedLyrics(text: String): Boolean {
-        val trimmed = text.trim()
+        // U+FEFF（BOM）不算 Kotlin 的空白字符，trim 不会去掉，必须显式剥离。
+        val trimmed = text.trim().removePrefix("\uFEFF").trim()
         return trimmed.startsWith("[") && trimmed.count { it == '\n' } >= 2
     }
 

@@ -1,5 +1,6 @@
 package com.smalljelly.melob.ui.viewmodel
 
+import com.smalljelly.melob.data.bili.BILI_ID_PREFIX
 import android.Manifest
 import android.app.Application
 import com.smalljelly.melob.R
@@ -72,6 +73,8 @@ import com.smalljelly.melob.playback.PlaybackController
 import com.smalljelly.melob.ui.locale.currentAppLanguage
 import com.smalljelly.melob.ui.locale.setAppLanguage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -232,6 +235,11 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
     }
     private var biliSearchJob: Job? = null
     private var biliSearchGeneration = 0L
+    private companion object {
+        const val BILI_SEARCH_DEBOUNCE_MS = 350L
+        const val BILI_PARTS_FETCH_TIMEOUT_MS = 1_500L
+        const val BILI_PARTS_EXPAND_TIMEOUT_MS = 8_000L
+    }
 
     // ---------------------------------------------------------------- UP 主主�?
     private val mutableBiliUploaderMid = MutableStateFlow(0L)
@@ -254,10 +262,19 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
     val biliUploaderLoadingMore: StateFlow<Boolean> = mutableBiliUploaderLoadingMore.asStateFlow()
     private val mutableBiliUploaderError = MutableStateFlow<String?>(null)
     val biliUploaderError: StateFlow<String?> = mutableBiliUploaderError.asStateFlow()
+    /** UP 主合集分组（不含「视频」默认分组，默认分组在界面上补）。 */
+    private val mutableBiliUploaderCollections =
+        MutableStateFlow<List<com.smalljelly.melob.data.bili.BiliUploaderCollection>>(emptyList())
+    val biliUploaderCollections: StateFlow<List<com.smalljelly.melob.data.bili.BiliUploaderCollection>> =
+        mutableBiliUploaderCollections.asStateFlow()
+    /** 当前选中的合集 id；null 表示「视频」默认投稿列表。 */
+    private val mutableSelectedBiliCollectionId = MutableStateFlow<Long?>(null)
+    val selectedBiliCollectionId: StateFlow<Long?> = mutableSelectedBiliCollectionId.asStateFlow()
     private var biliUploaderPage = 1
     private var biliUploaderJob: Job? = null
+    private var biliUploaderCollectionsJob: Job? = null
 
-    /** 打开 UP 主主页：重置状态并拉首页数据�?*/
+    /** 打开 UP 主主页：重置状态并拉首页数据。 */
     fun openBiliUploader(mid: Long) {
         if (mid <= 0L) return
         mutableBiliUploaderMid.value = mid
@@ -265,11 +282,37 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         mutableBiliUploaderTracks.value = emptyList()
         mutableBiliUploaderTotal.value = 0
         mutableBiliUploaderError.value = null
-        // 同步�?loading：否则在请求真正开始前的这一帧里�?
-        // 「还没有投稿」空态会先闪出来（浮层入场只�?220~320ms，肉眼能看到）�?
+        mutableBiliUploaderCollections.value = emptyList()
+        mutableSelectedBiliCollectionId.value = null
+        // 同步置 loading，避免首帧闪出空态。
         mutableBiliUploaderLoading.value = true
         biliUploaderPage = 1
         loadBiliUploaderPage(mid, 1)
+        loadBiliUploaderCollections(mid)
+    }
+
+    /** 切换 UP 主主页的投稿分组；[collectionId] 为 null 回到「视频」全部投稿。 */
+    fun selectBiliUploaderCollection(collectionId: Long?) {
+        val mid = mutableBiliUploaderMid.value
+        if (mid <= 0L || mutableSelectedBiliCollectionId.value == collectionId) return
+        mutableSelectedBiliCollectionId.value = collectionId
+        mutableBiliUploaderTracks.value = emptyList()
+        mutableBiliUploaderTotal.value = 0
+        mutableBiliUploaderError.value = null
+        mutableBiliUploaderLoadingMore.value = false
+        mutableBiliUploaderLoading.value = true
+        biliUploaderPage = 1
+        loadBiliUploaderPage(mid, 1)
+    }
+
+    private fun loadBiliUploaderCollections(mid: Long) {
+        biliUploaderCollectionsJob?.cancel()
+        biliUploaderCollectionsJob = viewModelScope.launch(Dispatchers.IO) {
+            val collections = runCatching { biliRepository.spaceSeasons(mid) }.getOrDefault(emptyList())
+            if (mutableBiliUploaderMid.value == mid) {
+                mutableBiliUploaderCollections.value = collections
+            }
+        }
     }
 
     fun loadMoreBiliUploader() {
@@ -303,10 +346,20 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
             else mutableBiliUploaderLoadingMore.value = true
             mutableBiliUploaderError.value = null
             try {
-                if (page <= 1) {
+                if (page <= 1 && mutableBiliUploaderCard.value == null) {
                     mutableBiliUploaderCard.value = biliRepository.spaceCard(mid)
                 }
-                val result = biliRepository.spaceUploaderPage(mid, page)
+                val collectionId = mutableSelectedBiliCollectionId.value
+                val result = if (collectionId == null) {
+                    biliRepository.spaceUploaderPage(mid, page)
+                } else {
+                    biliRepository.spaceSeasonArchives(
+                        mid = mid,
+                        seasonId = collectionId,
+                        page = page,
+                        uploaderName = mutableBiliUploaderCard.value?.name,
+                    )
+                }
                 // 第一页也要去重：列表�?mediaId �?key，重�?aid 会直接抛
                 // "Key was already used" 把列表打崩�?
                 val merged = if (page <= 1) {
@@ -1934,21 +1987,36 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** 最近一次发起的搜索词；返回搜索页重建页面时同词不重复请求、不闪加载态。 */
+    private var biliSearchQuery: String? = null
+
     fun searchBiliMusic(keyword: String) {
         val query = keyword.trim()
         if (query.isEmpty()) {
+            biliSearchQuery = null
             mutableBiliError.value = null
             mutableBiliLoading.value = false
             return
         }
+        // 同一搜索词已有结果或正在请求时直接复用，避免从 UP 主页返回搜索页时重新拉取。
+        if (query == biliSearchQuery &&
+            (mutableBiliLoading.value || mutableBiliTracks.value.isNotEmpty())
+        ) {
+            return
+        }
+        biliSearchQuery = query
         // 新搜索必须取消上一次：否则慢请求后完成，会把旧结果或旧错误盖在新结果上，
         // 表现就是「有结果的同时还显示搜索失败」。
         biliSearchJob?.cancel()
         val generation = ++biliSearchGeneration
+        // 立即进入加载态：请求返回前不应闪现上一次的结果或「没有找到」空态。
+        mutableBiliLoading.value = true
+        mutableBiliError.value = null
+        mutableBiliTracks.value = emptyList()
         biliSearchJob = viewModelScope.launch(Dispatchers.IO) {
-            mutableBiliError.value = null
-            mutableBiliTracks.value = emptyList()
             try {
+                // 输入防抖放在这里，调用方不必各自 delay；加载态从输入那一刻就已生效。
+                delay(BILI_SEARCH_DEBOUNCE_MS)
                 val tracks = biliRepository.search(query)
                 if (generation != biliSearchGeneration) return@launch
                 mutableBiliTracks.value = tracks
@@ -1965,8 +2033,99 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var biliQueueExpandJob: Job? = null
+    /** aid -> 已知分P数量（1 表示单P）；未探测过的视频不在表里。 */
+    private val mutableBiliPartCounts = MutableStateFlow<Map<Long, Int>>(emptyMap())
+    val biliPartCounts: StateFlow<Map<Long, Int>> = mutableBiliPartCounts.asStateFlow()
+
+    private fun rememberBiliPartCount(aid: Long, count: Int) {
+        if (aid <= 0L) return
+        val normalized = count.coerceAtLeast(1)
+        if (mutableBiliPartCounts.value[aid] == normalized) return
+        mutableBiliPartCounts.value = mutableBiliPartCounts.value + (aid to normalized)
+    }
+
+    private fun biliAidFromQueueItem(item: com.smalljelly.melob.model.PlaybackQueueItem): Long? {
+        if (!item.contentUri.startsWith(BILI_ID_PREFIX)) return null
+        return item.trackId?.takeIf { it > 0L }
+            ?: item.contentUri.removePrefix(BILI_ID_PREFIX).substringBefore('_').toLongOrNull()
+    }
+
+    /**
+     * 播放列表里点击某个 B 站视频条目时探测它是否有分P：
+     * 多P则记录分P数（列表随即显示展开按钮），单P记为 1（不显示按钮）。
+     */
+    fun probeBiliQueueItem(item: com.smalljelly.melob.model.PlaybackQueueItem) {
+        val aid = biliAidFromQueueItem(item) ?: return
+        if (mutableBiliPartCounts.value.containsKey(aid)) return
+        viewModelScope.launch {
+            val fetched = try {
+                withTimeoutOrNull(BILI_PARTS_EXPAND_TIMEOUT_MS) {
+                    biliRepository.videoParts(aid, "")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                null
+            } ?: return@launch
+            rememberBiliPartCount(aid, fetched.size.coerceAtLeast(1))
+        }
+    }
+
+    /**
+     * 播放列表里点某个 B 站视频的「展开分P」：按需拉取该视频的分P并原地替换队列条目。
+     * 单P视频记录为 1 后隐藏展开按钮；拉取失败保持原样。
+     */
+    fun expandBiliQueueItem(index: Int, item: com.smalljelly.melob.model.PlaybackQueueItem) {
+        val aid = biliAidFromQueueItem(item) ?: return
+        viewModelScope.launch {
+            val fetched = try {
+                withTimeoutOrNull(BILI_PARTS_EXPAND_TIMEOUT_MS) {
+                    biliRepository.videoParts(aid, "")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                null
+            } ?: return@launch
+            rememberBiliPartCount(aid, fetched.size.coerceAtLeast(1))
+            if (fetched.size <= 1) return@launch
+            val latestIndex = playbackState.value.queue.indexOfFirst { it.mediaId == item.mediaId }
+            if (latestIndex < 0) return@launch
+            playbackController.replaceBiliQueueItemWithParts(latestIndex, item.mediaId, fetched)
+        }
+    }
+
     fun playBiliTracks(tracks: List<com.smalljelly.melob.data.bili.BiliTrack>, startIndex: Int) {
-        playbackController.playBiliQueue(tracks, startIndex)
+        if (startIndex !in tracks.indices) return
+        val selected = tracks[startIndex]
+        biliQueueExpandJob?.cancel()
+        biliQueueExpandJob = viewModelScope.launch {
+            // 分 P 视频：把所选视频展开成多个分 P 放进队列，用户可在播放列表里直接切换。
+            val fetched = try {
+                withTimeoutOrNull(BILI_PARTS_FETCH_TIMEOUT_MS) {
+                    biliRepository.videoParts(selected.aid, selected.bvid)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                null
+            }
+            if (fetched != null) rememberBiliPartCount(selected.aid, fetched.size.coerceAtLeast(1))
+            val parts = fetched.orEmpty()
+            if (parts.size <= 1) {
+                playbackController.playBiliQueue(tracks, startIndex)
+                return@launch
+            }
+            val selectedPart = parts.indexOfFirst { selected.cid > 0L && it.cid == selected.cid }
+                .takeIf { it >= 0 } ?: 0
+            val expanded = buildList(tracks.size - 1 + parts.size) {
+                addAll(tracks.subList(0, startIndex))
+                addAll(parts)
+                addAll(tracks.subList(startIndex + 1, tracks.size))
+            }
+            playbackController.playBiliQueue(expanded, startIndex + selectedPart)
+        }
     }
 
     fun playTracks(

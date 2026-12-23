@@ -4,6 +4,8 @@
 
     <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Shizuku：背屏投送（壳进程 UserService） -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
@@ -14,6 +16,7 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission
@@ -46,9 +49,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Melox"
         tools:targetApi="33">
+        <!-- 允许小米把声明了 miui.rear.policy 的 Activity 投放到背屏 -->
+        <meta-data
+            android:name="miui.rear.policy"
+            android:value="1" />
         <activity
             android:name=".MainActivity"
-            android:configChanges="fontScale|locale|layoutDirection|orientation|screenSize|uiMode"
+            android:configChanges="fontScale|locale|layoutDirection|orientation|screenSize|uiMode|density|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -73,6 +80,22 @@
                 <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
+        <!-- 背屏专用页面：Shizuku 壳进程通过 am start 指定 display 1 启动，只显示播放器/歌词界面 -->
+        <activity
+            android:name=".ui.rear.RearScreenActivity"
+            android:configChanges="fontScale|locale|layoutDirection|orientation|screenSize|uiMode|density|screenLayout|smallestScreenSize|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:showWhenLocked="true"
+            android:taskAffinity="${applicationId}.rear"
+            android:theme="@style/Theme.Melox.Rear"
+            android:turnScreenOn="true">
+            <meta-data
+                android:name="miui.rear.policy"
+                android:value="miui" />
+        </activity>
         <!-- Media3's documented exported endpoint; MediaSession limits untrusted controllers. -->
         <service
             android:name=".playback.PlaybackService"
@@ -91,6 +114,44 @@
                 android:name="autoStoreLocales"
                 android:value="true" />
         </service>
+        <!-- Shizuku：背屏投送由壳进程 UserService 执行任务迁移与点亮。
+             Shizuku UserService 继承 AIDL Stub 而非 android.app.Service，由 Shizuku 框架绑定实例化，
+             因此屏蔽 Instantiatable 误报。 -->
+        <service
+            android:name=".rear.RearDisplayUserService"
+            android:exported="true"
+            android:permission="moe.shizuku.manager.permission.API_V23"
+            tools:ignore="Instantiatable" />
+        <!-- 控制中心磁贴：一键投送 / 收回背屏 -->
+        <service
+            android:name=".rear.RearScreenTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_rear_screen"
+            android:label="@string/rear_screen_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <!-- 背屏投送期间的前台服务：防止正面熄屏后进程被冻结导致投送中断 -->
+        <service
+            android:name=".rear.RearProjectionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep rear screen projection alive while the main screen is off" />
+        </service>
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

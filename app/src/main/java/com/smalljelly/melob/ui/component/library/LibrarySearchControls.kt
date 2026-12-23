@@ -27,6 +27,7 @@ import com.smalljelly.melob.ui.component.LocalGlassSearchPage
 import com.smalljelly.melob.ui.component.publishBottomSearchAction
 import com.smalljelly.melob.ui.component.registerGlassSearchSession
 import com.smalljelly.melob.ui.navigation.LocalOrdinaryBackDispatcherOwner
+import com.smalljelly.melob.ui.navigation.LocalPlayerOverlayMounted
 import com.smalljelly.melob.ui.navigation.LocalWindowBackDispatcherOwner
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +135,9 @@ internal fun LibrarySearchBar(
     val searchBackOwner = LocalWindowBackDispatcherOwner.current.takeIf { onBackRequest != null }
         ?: ordinaryBackOwner
         ?: checkNotNull(LocalNavigationEventDispatcherOwner.current)
+    val playerOverlayMounted = LocalPlayerOverlayMounted.current
     val ordinaryBackEnabled = onBackRequest == null && visible && backEnabled &&
+        !playerOverlayMounted &&
         ordinaryBackOwner != null &&
         lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     // Activity 1.13 otherwise registers BackHandler in the disabled entry dispatcher.

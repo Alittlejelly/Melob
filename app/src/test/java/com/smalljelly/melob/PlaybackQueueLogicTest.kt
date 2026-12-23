@@ -24,8 +24,10 @@ import com.smalljelly.melob.playback.QueueInsertionAnchor
 import com.smalljelly.melob.playback.queueInsertionIndex
 import com.smalljelly.melob.playback.queueInsertionSourceOrders
 import com.smalljelly.melob.playback.toInitialPlaybackState
+import com.smalljelly.melob.ui.screen.playback.displayedQueueIndex
 import com.smalljelly.melob.ui.screen.playback.indexOfSlot
 import com.smalljelly.melob.ui.screen.playback.moveQueueListItem
+import com.smalljelly.melob.ui.screen.playback.previewQueueMove
 import com.smalljelly.melob.ui.screen.playback.queueMoveTargetAfterCurrent
 import com.smalljelly.melob.ui.screen.playback.queueOffscreenExitAlpha
 import com.smalljelly.melob.ui.screen.playback.queueOffscreenExitTranslation

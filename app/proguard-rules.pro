@@ -17,6 +17,16 @@
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
 
 # ---------------------------------------------------------------------------
+# 背屏投送：Shizuku UserService 运行在壳进程，通过反射按类名/方法名加载，
+# AIDL Stub 与 UserService 构造器必须保留原名。
+# ---------------------------------------------------------------------------
+-keep class com.smalljelly.melob.rear.RearDisplayUserService { *; }
+-keep class com.smalljelly.melob.rear.IRearDisplayService { *; }
+-keep class com.smalljelly.melob.rear.IRearDisplayService$Stub { *; }
+-keep class com.smalljelly.melob.rear.IRearDisplayService$Stub$Proxy { *; }
+-keep class rikka.shizuku.** { *; }
+
+# ---------------------------------------------------------------------------
 # 崩溃可定位：保留行号，同时把源文件名归一化（配合 -repackageclasses）
 # ---------------------------------------------------------------------------
 -keepattributes SourceFile,LineNumberTable

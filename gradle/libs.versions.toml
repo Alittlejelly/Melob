@@ -19,6 +19,7 @@ reorderable = "3.1.0"
 taglib = "1.0.6"
 tinypinyin = "2.0.3"
 retrofit = "3.0.0"
+shizuku = "13.1.5"
 zxing = "3.5.3"
 
 [libraries]
@@ -47,6 +48,8 @@ taglib = { module = "io.github.kyant0:taglib", version.ref = "taglib" }
 tinypinyin = { group = "com.github.promeg", name = "tinypinyin", version.ref = "tinypinyin" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 retrofit-converter-gson = { group = "com.squareup.retrofit2", name = "converter-gson", version.ref = "retrofit" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 zxing = { module = "com.google.zxing:core", version = "3.5.3" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 

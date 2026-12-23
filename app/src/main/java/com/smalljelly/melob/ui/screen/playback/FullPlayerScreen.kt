@@ -1146,6 +1146,7 @@ internal fun FullPlayerScreen(
                                             onOpenTranslationSettings = { showTranslationSettings = true },
                                             enabled = !immersiveMode,
                                             blurBackdrop = actionBackdrop,
+                                            sideInset = PLAYER_WIDE_LYRICS_CONTENT_SIDE_INSET,
                                             modifier = Modifier.align(Alignment.BottomCenter)
                                                 .padding(bottom = playerControlsBottomPadding)
                                                 .fillMaxWidth().playerChromeVisibility(!immersiveMode),

@@ -4,10 +4,17 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.google.gson.TypeAdapter
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import com.google.gson.stream.JsonWriter
 import com.smalljelly.melob.model.PlaybackQueueItem
 import com.smalljelly.melob.model.PlaybackMode
 import com.smalljelly.melob.model.MusicTrack
+import com.smalljelly.melob.playback.EXTRA_PART_GROUP_KEY
+import com.smalljelly.melob.playback.EXTRA_PART_GROUP_TITLE
 import java.net.URLEncoder
 import java.security.MessageDigest
 
@@ -42,8 +49,14 @@ data class BiliTrack(
      * 归一到这一个字段；接口没返回时为 0，界面上直接省略。
      */
     val publishedAtEpochSeconds: Long = 0,
+    /**
+     * 分P视频的总标题；仅当该条目是某个多P视频的某个分P时非空。
+     * 此时 [title] 只是该分P自己的标题，"总项目"条目标题用这个字段。
+     */
+    val videoTitle: String? = null,
 ) {
     val mediaId: String get() = "$BILI_ID_PREFIX${aid}_$cid"
+    val partGroupKey: String? get() = videoTitle?.let { "${BILI_ID_PREFIX}parts_$aid" }
     fun asMusicTrack() = MusicTrack(
         id = aid,
         title = title,
@@ -108,12 +121,53 @@ data class BiliArchive(
     val cid: Long = 0,
     val title: String? = null,
     val pic: String? = null,
-    val duration: Int = 0,
+    /** 排行/首页接口是秒数；搜索接口是 "3:41" 字符串，由适配器统一转成秒。 */
+    @JsonAdapter(BiliDurationAdapter::class) val duration: Int = 0,
     val owner: BiliOwner? = null,
     val stat: BiliStat? = null,
+    /** 搜索接口用 author / mid / play 平铺字段代替 owner / stat 对象。 */
+    val author: String? = null,
+    val mid: Long = 0,
+    val play: Long = 0,
     /** 发布时间（Unix 秒）；分区 / 搜索 / 首页推荐都用这个字段。 */
     val pubdate: Long = 0,
 )
+
+/** 容错解析 B 站时长：同时接受秒数（数字）与 "mm:ss" / "hh:mm:ss" 字符串。 */
+private class BiliDurationAdapter : TypeAdapter<Int>() {
+    override fun write(out: JsonWriter, value: Int) {
+        out.value(value)
+    }
+
+    override fun read(reader: JsonReader): Int = when (reader.peek()) {
+        JsonToken.NULL -> {
+            reader.nextNull()
+            0
+        }
+        JsonToken.NUMBER -> reader.nextInt().coerceAtLeast(0)
+        JsonToken.STRING -> {
+            val text = reader.nextString()?.trim().orEmpty()
+            text.toLongOrNull()?.toInt()?.coerceAtLeast(0)
+                ?: parseBiliDurationSeconds(text)
+        }
+        else -> {
+            reader.skipValue()
+            0
+        }
+    }
+}
+
+/** 把 "mm:ss" / "hh:mm:ss" 转成秒；无法解析时返回 0。 */
+private fun parseBiliDurationSeconds(text: String?): Int {
+    val parts = text?.split(':') ?: return 0
+    if (parts.isEmpty() || parts.size > 3) return 0
+    var seconds = 0L
+    for (part in parts) {
+        val value = part.trim().toLongOrNull() ?: return 0
+        seconds = seconds * 60 + value
+    }
+    return seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+}
 
 data class BiliOwner(val mid: Long = 0, val name: String? = null)
 data class BiliStat(val view: Long = 0)
@@ -138,6 +192,8 @@ data class BiliSearchTypeItem(
     /** 形如 "3:41" 的字符串，不是毫秒。 */
     val duration: String? = null,
     val author: String? = null,
+    /** 搜索接口平铺返回的 UP 主 mid；旧版搜索映射此前漏了它，导致搜索结果点名字无法跳转。 */
+    val mid: Long = 0,
     val play: Long = 0,
     /** 发布时间（Unix 秒）。 */
     val pubdate: Long = 0,
@@ -158,6 +214,14 @@ data class BiliViewData(
     val pic: String? = null,
     val duration: Int = 0,
     val owner: BiliOwner? = null,
+    /** 多 P 视频的分 P 列表；单 P 视频为空或只有一项。 */
+    val pages: List<BiliPage>? = null,
+)
+data class BiliPage(
+    val cid: Long = 0,
+    val page: Int = 0,
+    val part: String? = null,
+    val duration: Int = 0,
 )
 data class BiliViewResponse(val code: Int = 0, val message: String? = null, val data: BiliViewData? = null)
 data class BiliPlayData(val dash: BiliDash? = null, val durl: List<BiliDurl>? = null)
@@ -279,6 +343,48 @@ data class BiliUploaderPage(
     val fullList: Boolean,
 )
 
+/** UP 主主页投稿分组：合集（season）。 */
+data class BiliUploaderCollection(
+    val seasonId: Long,
+    val title: String,
+    val total: Int = 0,
+)
+
+/** x/polymer/web-space/seasons_series_list：UP 主合集列表。 */
+data class BiliSeasonMeta(
+    @SerializedName("season_id") val seasonId: Long = 0,
+    val name: String? = null,
+    val title: String? = null,
+    val total: Int = 0,
+)
+data class BiliSeasonEntry(val meta: BiliSeasonMeta? = null)
+data class BiliSeasonLists(
+    @SerializedName("seasons_list") val seasonsList: List<BiliSeasonEntry>? = null,
+)
+data class BiliSeasonsData(
+    @SerializedName("items_lists") val itemsLists: BiliSeasonLists? = null,
+)
+data class BiliSeasonsResponse(
+    val code: Int = 0,
+    val message: String? = null,
+    val data: BiliSeasonsData? = null,
+)
+
+/** x/polymer/web-space/seasons_archives_list：合集内视频分页。 */
+data class BiliSeasonPage(
+    @SerializedName("page_num") val pageNum: Int = 0,
+    val total: Int = 0,
+)
+data class BiliSeasonArchivesData(
+    val archives: List<BiliArchive>? = null,
+    val page: BiliSeasonPage? = null,
+)
+data class BiliSeasonArchivesResponse(
+    val code: Int = 0,
+    val message: String? = null,
+    val data: BiliSeasonArchivesData? = null,
+)
+
 interface BiliApi {
     @retrofit2.http.GET("https://passport.bilibili.com/x/passport-login/web/qrcode/generate") suspend fun qrGenerate(): BiliQrGenerate
     @retrofit2.http.GET("https://passport.bilibili.com/x/passport-login/web/qrcode/poll") suspend fun qrPoll(@retrofit2.http.Query("qrcode_key") qrcodeKey: String): retrofit2.Response<BiliQrPollResponse>
@@ -311,6 +417,10 @@ interface BiliApi {
     @retrofit2.http.GET("x/space/wbi/arc/search") suspend fun spaceArcSearch(@retrofit2.http.Query("mid") mid: Long, @retrofit2.http.Query("pn") pn: Int = 1, @retrofit2.http.Query("ps") ps: Int = 30, @retrofit2.http.Query("keyword") keyword: String = ""): BiliSpaceArcResponse
     /** 免登录免 wbi 的近期投稿（固定约 20 条，翻页参数被忽略）。 */
     @retrofit2.http.GET("x/v2/medialist/resource/list") suspend fun spaceMedialist(@retrofit2.http.Query("type") type: Int = 1, @retrofit2.http.Query("biz_id") bizId: Long, @retrofit2.http.Query("mobi_app") mobiApp: String = "web", @retrofit2.http.Query("ps") ps: Int = 20, @retrofit2.http.Query("direction") direction: Boolean = false, @retrofit2.http.Query("sort_field") sortField: Int = 1, @retrofit2.http.Query("tid") tid: Int = 0, @retrofit2.http.Query("with_current") withCurrent: Boolean = false): BiliMediaListResponse
+    /** UP 主合集（season）列表。 */
+    @retrofit2.http.GET("x/polymer/web-space/seasons_series_list") suspend fun spaceSeasons(@retrofit2.http.Query("mid") mid: Long, @retrofit2.http.Query("page_num") pageNum: Int = 1, @retrofit2.http.Query("page_size") pageSize: Int = 20): BiliSeasonsResponse
+    /** UP 主某个合集内的视频分页。 */
+    @retrofit2.http.GET("x/polymer/web-space/seasons_archives_list") suspend fun spaceSeasonArchives(@retrofit2.http.Query("mid") mid: Long, @retrofit2.http.Query("season_id") seasonId: Long, @retrofit2.http.Query("sort_reverse") sortReverse: Boolean = false, @retrofit2.http.Query("page_num") pageNum: Int = 1, @retrofit2.http.Query("page_size") pageSize: Int = 30): BiliSeasonArchivesResponse
 
     /**
      * 上报观看进度（B 站 Web 端历史记录接口）。
@@ -364,11 +474,11 @@ fun BiliArchive.asTrack(): BiliTrack? {
         bvid = bv,
         cid = cid,
         title = safeTitle,
-        uploader = owner?.name.orEmpty(),
+        uploader = owner?.name?.takeIf { it.isNotBlank() } ?: author.orEmpty(),
         cover = pic?.toHttps().orEmpty(),
         durationMs = duration * 1000L,
-        playCount = stat?.view ?: 0L,
-        uploaderMid = owner?.mid ?: 0L,
+        playCount = stat?.view ?: play,
+        uploaderMid = owner?.mid?.takeIf { it > 0L } ?: mid,
         publishedAtEpochSeconds = pubdate,
     )
 }
@@ -414,6 +524,8 @@ fun BiliTrack.toMeloxQueueItem(playbackMode: PlaybackMode = PlaybackMode.ORDER, 
         playbackMode = playbackMode,
         artworkUri = cover.takeIf { it.isNotBlank() },
         uploaderMid = uploaderMid.takeIf { it > 0L },
+        partGroupKey = partGroupKey,
+        partGroupTitle = videoTitle,
     )
 }
 
@@ -443,6 +555,8 @@ fun PlaybackQueueItem.toBiliMediaItem(artworkUri: String? = null): MediaItem {
                     putLong("bili_duration", durationMs)
                     // 带上 UP 主 mid：队列反投影回 PlaybackQueueItem 时才能还原。
                     uploaderMid?.takeIf { it > 0L }?.let { putLong(BILI_EXTRA_UPLOADER_MID, it) }
+                    partGroupKey?.let { putString(EXTRA_PART_GROUP_KEY, it) }
+                    partGroupTitle?.let { putString(EXTRA_PART_GROUP_TITLE, it) }
                 })
                 .build(),
         )
