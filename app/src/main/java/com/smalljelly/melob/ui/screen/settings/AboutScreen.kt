@@ -150,7 +150,7 @@ private fun AboutContent(
 ) {
     val uriHandler = LocalUriHandler.current
     val density = LocalDensity.current
-    val versionName = BuildConfig.VERSION_NAME.ifBlank { "1.0.0" }
+    val versionName = BuildConfig.VERSION_NAME.ifBlank { "1.0.1" }
     var headerHeight by remember { mutableStateOf(190.dp) }
     var contentBackdropCaptureCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val customBackgroundVisible = LocalCustomPageBackground.current != null

@@ -2104,6 +2104,8 @@ fun MeloxApp(
                                     if (settings.librarySplitView) libraryPagerState.currentPageOffsetFraction else 0f
                             },
                             miniPlayer = { chrome ->
+                                // 设置二级页只保留内容本身，不显示底部迷你播放器。
+                                if (!isSettingsSecondaryRoute(currentRoute)) {
                                 MiniPlayerHost(
                                     viewModel = viewModel,
                                     compactPlayback = compactPlaybackState,
@@ -2169,6 +2171,7 @@ fun MeloxApp(
                                         { playerTransition.updateMiniPlayerControlsBounds(it, windowSize) },
                                     onArtworkBoundsChanged = { playerTransition.updateMiniArtworkBounds(it, windowSize) },
                                 )
+                                }
                             },
                     ) { outerPadding, _ ->
                             val layoutDirection = LocalLayoutDirection.current
